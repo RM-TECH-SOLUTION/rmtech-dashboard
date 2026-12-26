@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Search, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, ChevronLeft, ChevronRight, Download, Upload, MessageCircle } from "lucide-react";
+import { jsPDF } from "jspdf";
 
 /* ================= ORDER STATUS CONFIG ================= */
 
@@ -35,6 +36,9 @@ const OrdersList = () => {
   const [orders, setOrders] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [gstFilter, setGstFilter] = useState("all");
+  const [importedPdfName, setImportedPdfName] = useState("");
+  const [importedPdfUrl, setImportedPdfUrl] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -43,6 +47,7 @@ const OrdersList = () => {
   const token = localStorage.getItem("token");
   const user = JSON.parse(localStorage.getItem("user") || "{}");
   const merchantData = user.merchantData;
+  const merchantName = merchantData?.name || merchantData?.merchantName || "ZZZ Mobile";
 
   console.log(user, "user");
   console.log(merchantData, "merchantData");
@@ -63,9 +68,17 @@ const OrdersList = () => {
 
       if (data.success) {
         setOrders(
-          data.data.map((item) => ({
+          data.data.map((item) => {
+            let parsedAddress = item.address;
+            if (typeof parsedAddress === "string") {
+              try { parsedAddress = JSON.parse(parsedAddress); } catch (e) { parsedAddress = null; }
+            }
+
+            return {
             id: item.order_id,
-            customer: item.user_id || "N/A",
+            customer: item.customer_name || item.customerName || item.user_id || "N/A",
+            customer_name: item.customer_name || item.customerName || "",
+            customerName: item.customer_name || item.customerName || "",
             phone: item.phone || "-",
             date: item.created_at
               ? item.created_at.split(" ")[0]
@@ -75,11 +88,31 @@ const OrdersList = () => {
             orderType: item.orderType,
             discount: `₹${item.discount}`,
             items: item.items,
-            address: item.address,
+            address: parsedAddress,
+            customer_gst: item.customer_gst || item.customerGst || "",
+            merchant_gst: item.merchant_gst || item.merchantGst || item.merchant_gst_number || "",
+            customer_address: item.customer_address || item.customerAddress || parsedAddress?.address || "",
+            customer_city: item.customer_city || item.customerCity || parsedAddress?.city || "",
+            customer_state: item.customer_state || item.customerState || parsedAddress?.state || "",
+            customer_pincode: item.customer_pincode || item.customerPincode || parsedAddress?.pincode || "",
+            merchant_address: item.merchant_address || parsedAddress?.merchant_address || "",
+            merchant_city: item.merchant_city || item.merchantCity || "",
+            merchant_state: item.merchant_state || item.merchantState || "",
+            merchant_pincode: item.merchant_pincode || item.merchantPincode || "",
+            gst_applicable: item.gst_applicable ?? item.gstApplicable ?? Boolean(item.customer_gst || item.customerGst),
+            gst_rate: Number(item.gst_rate ?? item.gstRate ?? 0),
+            gst_amount: Number(item.gst_amount ?? item.gstAmount ?? 0),
+            cgst_rate: Number(item.cgst_rate ?? item.cgstRate ?? 0),
+            cgst_amount: Number(item.cgst_amount ?? item.cgstAmount ?? 0),
+            sgst_rate: Number(item.sgst_rate ?? item.sgstRate ?? 0),
+            sgst_amount: Number(item.sgst_amount ?? item.sgstAmount ?? 0),
+            taxable_amount: Number(item.taxable_amount ?? item.taxableAmount ?? item.amount ?? 0),
+            imei: item.imei || item.customerImei || "",
             order_status: item.order_status ?? "pending",
             payment_status: item.payment_status ?? "pending",
             payment_id: item.payment_id,
-          }))
+          };
+          })
         );
       }
     } catch (e) {
@@ -97,13 +130,18 @@ const OrdersList = () => {
     const matchStatus =
       statusFilter === "all" || o.order_status === statusFilter;
 
+    const matchGst =
+      gstFilter === "all" ||
+      (gstFilter === "gst" && Boolean(o.gst_applicable)) ||
+      (gstFilter === "non-gst" && !o.gst_applicable);
+
     const matchFromDate =
       !dateFrom || o.date === "-" || o.date >= dateFrom;
 
     const matchToDate =
       !dateTo || o.date === "-" || o.date <= dateTo;
 
-    return matchSearch && matchStatus && matchFromDate && matchToDate;
+    return matchSearch && matchStatus && matchGst && matchFromDate && matchToDate;
   });
 
   const totalAmount = filteredOrders.reduce(
@@ -208,6 +246,146 @@ const OrdersList = () => {
     await updateOrderStatusApi(order.id, nextStatus);
   };
 
+  const handleImportPdf = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (file.type !== "application/pdf") {
+      alert("Please select a PDF file");
+      event.target.value = "";
+      return;
+    }
+
+    if (importedPdfUrl) URL.revokeObjectURL(importedPdfUrl);
+    setImportedPdfName(file.name);
+    setImportedPdfUrl(URL.createObjectURL(file));
+  };
+
+  const addPdfLine = (doc, label, value, y, x = 18) => {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.text(`${label}: ${value}`, x, y);
+    return y + 7;
+  };
+
+  const generateOrderPdf = (order, download = true) => {
+    const doc = new jsPDF();
+    let y = 18;
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(16);
+    doc.text(merchantName, 105, y, { align: "center" });
+    y += 8;
+    doc.setFontSize(12);
+    doc.text("Order Bill", 105, y, { align: "center" });
+    y += 12;
+
+    doc.setFontSize(11);
+    y = addPdfLine(doc, "Order ID", order.id, y);
+    y = addPdfLine(doc, "Date", order.date, y);
+    y = addPdfLine(doc, "Customer", order.customer, y);
+    y = addPdfLine(doc, "Phone", order.phone, y);
+
+    if (order.customer_gst) y = addPdfLine(doc, "Customer GST", order.customer_gst, y);
+    if (order.merchant_gst) y = addPdfLine(doc, "Merchant GST", order.merchant_gst, y);
+
+    const address = [
+      order.customer_address,
+      order.customer_city,
+      order.customer_state,
+      order.customer_pincode,
+    ].filter(Boolean).join(", ");
+    if (address) y = addPdfLine(doc, "Customer Address", address, y);
+
+    y += 3;
+    doc.setFont("helvetica", "bold");
+    doc.text("Items", 18, y);
+    y += 7;
+
+    doc.setFont("helvetica", "normal");
+    if (Array.isArray(order.items)) {
+      order.items.forEach((item) => {
+        const line = `${item.item_name || "Item"} ${item.variant_name ? `(${item.variant_name})` : ""} x${item.quantity || 1} - Rs ${item.total ?? item.price ?? 0}`;
+        const lines = doc.splitTextToSize(line, 174);
+        doc.text(lines, 18, y);
+        y += lines.length * 5 + 3;
+      });
+    }
+
+    y += 3;
+    y = addPdfLine(doc, "Taxable Amount", `Rs ${Number(order.taxable_amount || 0).toFixed(2)}`, y);
+    if (order.gst_applicable) {
+      y = addPdfLine(doc, `CGST (${order.cgst_rate || 9}%)`, `Rs ${order.cgst_amount.toFixed(2)}`, y);
+      y = addPdfLine(doc, `SGST (${order.sgst_rate || 9}%)`, `Rs ${order.sgst_amount.toFixed(2)}`, y);
+      y = addPdfLine(doc, "GST Amount", `Rs ${order.gst_amount.toFixed(2)}`, y);
+    }
+    y = addPdfLine(doc, "Total", `Rs ${order.amountNumber.toFixed(2)}`, y);
+
+    const fileName = `Bill-${order.id}.pdf`;
+    if (download) {
+      doc.save(fileName);
+    }
+    return {
+      blob: doc.output("blob"),
+      fileName,
+    };
+  };
+
+  const exportFilteredOrdersPdf = () => {
+    if (filteredOrders.length === 0) {
+      alert("No orders available for the current filters");
+      return;
+    }
+
+    const doc = new jsPDF();
+    let y = 18;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(16);
+    doc.text("Orders Report", 105, y, { align: "center" });
+    y += 12;
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    filteredOrders.forEach((order) => {
+      if (y > 270) {
+        doc.addPage();
+        y = 18;
+      }
+      doc.text(`Order ${order.id} | ${order.date} | ${order.customer} | Rs ${order.amountNumber.toFixed(2)} | ${order.gst_applicable ? "GST" : "Non-GST"}`, 18, y);
+      y += 7;
+    });
+
+    doc.save("Orders-Report.pdf");
+  };
+
+  const sendBillOnWhatsApp = async (order) => {
+    if (!order.phone || order.phone === "-") {
+      alert("Customer phone number is not available");
+      return;
+    }
+
+    const customerName = order.customer_name || order.customerName || order.customer;
+
+    const message = [
+      `Namaste ${customerName},`,
+      `Thank you for shopping with ${merchantName}.`,
+      `Your bill for order ${order.id} is ready.`,
+      `Amount: Rs ${order.amountNumber.toFixed(2)}`,
+      order.gst_applicable ? `GST: Rs ${order.gst_amount.toFixed(2)} (CGST Rs ${order.cgst_amount.toFixed(2)}, SGST Rs ${order.sgst_amount.toFixed(2)})` : "GST: Non-GST invoice",
+      "I am sharing the bill PDF with this message.",
+      `Warm regards, ${merchantName}`,
+    ].join("\n");
+
+    generateOrderPdf(order, true);
+
+    let phone = String(order.phone).replace(/[^0-9]/g, "");
+    if (phone.length === 10) {
+      phone = `91${phone}`;
+    }
+
+    window.open(`https://api.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+  };
+
   const handleRejectOrder = async (order) => {
     if (
       order.order_status === "refunded" ||
@@ -265,7 +443,7 @@ const OrdersList = () => {
         </div>
       </div>
 
-      {/* SEARCH */}
+      {/* SEARCH AND FILTERS */}
       <div className="bg-white p-2 sm:p-4 rounded-xl border flex gap-2 sm:gap-4 flex-col sm:flex-row">
         <div className="relative flex-1">
           <Search
@@ -282,7 +460,45 @@ const OrdersList = () => {
             }}
           />
         </div>
+
+        <select
+          value={gstFilter}
+          onChange={(e) => {
+            setGstFilter(e.target.value);
+            setCurrentPage(1);
+          }}
+          className="px-3 py-2 border rounded-lg text-sm bg-white"
+        >
+          <option value="all">All Orders</option>
+          <option value="gst">GST Orders</option>
+          <option value="non-gst">Non-GST Orders</option>
+        </select>
+
+        <label className="px-3 py-2 border rounded-lg text-sm bg-white cursor-pointer flex items-center gap-2">
+          <Upload size={16} />
+          Import PDF
+          <input type="file" accept="application/pdf" className="hidden" onChange={handleImportPdf} />
+        </label>
+
+        <button
+          onClick={exportFilteredOrdersPdf}
+          className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm flex items-center gap-2"
+        >
+          <Download size={16} />
+          Export PDF
+        </button>
       </div>
+
+      {importedPdfName && (
+        <div className="text-xs text-green-700">
+          Imported PDF: {importedPdfName}
+          {importedPdfUrl && (
+            <a href={importedPdfUrl} target="_blank" rel="noreferrer" className="ml-2 underline">
+              Open
+            </a>
+          )}
+        </div>
+      )}
 
       {/* TABLE */}
       <div className="bg-white border rounded-xl overflow-hidden overflow-x-auto">
@@ -532,6 +748,24 @@ const OrdersList = () => {
 
             </div>
 
+            {/* ================= GST DETAILS ================= */}
+            <div className="border-t pt-3 sm:pt-4 mb-4 sm:mb-6">
+              <h3 className="font-semibold text-sm sm:text-base mb-3">GST Details</h3>
+
+              {selectedOrder.gst_applicable ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                  <div><p className="text-xs sm:text-sm text-gray-500">Customer GST</p><p className="text-sm sm:text-base">{selectedOrder.customer_gst || "-"}</p></div>
+                  <div><p className="text-xs sm:text-sm text-gray-500">Merchant GST</p><p className="text-sm sm:text-base">{selectedOrder.merchant_gst || "-"}</p></div>
+                  <div><p className="text-xs sm:text-sm text-gray-500">Taxable Amount</p><p className="text-sm sm:text-base">₹{selectedOrder.taxable_amount.toFixed(2)}</p></div>
+                  <div><p className="text-xs sm:text-sm text-gray-500">GST Amount</p><p className="text-sm sm:text-base">₹{selectedOrder.gst_amount.toFixed(2)}</p></div>
+                  <div><p className="text-xs sm:text-sm text-gray-500">CGST ({selectedOrder.cgst_rate || 9}%)</p><p className="text-sm sm:text-base">₹{selectedOrder.cgst_amount.toFixed(2)}</p></div>
+                  <div><p className="text-xs sm:text-sm text-gray-500">SGST ({selectedOrder.sgst_rate || 9}%)</p><p className="text-sm sm:text-base">₹{selectedOrder.sgst_amount.toFixed(2)}</p></div>
+                </div>
+              ) : (
+                <p className="text-sm text-gray-600">Non-GST Order</p>
+              )}
+            </div>
+
             {/* ================= REFUND DETAILS ================= */}
             {selectedOrder.payment_status === "refunded" && (
               <div className="border-t pt-3 sm:pt-4 mb-4 sm:mb-6 bg-red-50 p-3 sm:p-4 rounded-lg">
@@ -600,48 +834,100 @@ const OrdersList = () => {
 
             {console.log(selectedOrder, "selectedOrderhh")}
 
-            {selectedOrder?.address && (
+            {(selectedOrder?.address || selectedOrder.customer_address) && (
               <div className="border-t pt-3 sm:pt-4 mb-4 sm:mb-6">
 
                 <h3 className="font-semibold text-sm sm:text-base mb-3">
                   Delivery Address
                 </h3>
 
-                {selectedOrder.address.building && (
+                {selectedOrder.customer_address && (
+                  <p className="text-sm sm:text-base font-medium">
+                    {selectedOrder.customer_address}
+                  </p>
+                )}
+
+                {(selectedOrder.customer_city || selectedOrder.customer_state || selectedOrder.customer_pincode) && (
+                  <p className="text-sm sm:text-base">
+                    {selectedOrder.customer_city}
+                    {selectedOrder.customer_city && selectedOrder.customer_state ? " - " : ""}
+                    {selectedOrder.customer_state}
+                    {selectedOrder.customer_pincode ? ` - ${selectedOrder.customer_pincode}` : ""}
+                  </p>
+                )}
+
+                {selectedOrder.address?.building && (
                   <p className="text-sm sm:text-base font-medium">
                     {selectedOrder.address.building}
                   </p>
                 )}
 
-                {(selectedOrder.address.doorNo || selectedOrder.address.street) && (
+                {(selectedOrder.address?.doorNo || selectedOrder.address?.street) && (
                   <p className="text-sm sm:text-base">
-                    {selectedOrder.address.doorNo && `${selectedOrder.address.doorNo}, `}
-                    {selectedOrder.address.street}
+                    {selectedOrder.address?.doorNo && `${selectedOrder.address.doorNo}, `}
+                    {selectedOrder.address?.street}
                   </p>
                 )}
 
-                {selectedOrder.address.landmark && (
+                {selectedOrder.address?.landmark && (
                   <p className="text-sm sm:text-base">
                     {selectedOrder.address.landmark}
                   </p>
                 )}
 
-                {(selectedOrder.address.city ||
-                  selectedOrder.address.pincode ||
-                  selectedOrder.address.state) && (
+                {(selectedOrder.address?.city ||
+                  selectedOrder.address?.pincode ||
+                  selectedOrder.address?.state) && (
                     <p className="text-sm sm:text-base">
-                      {selectedOrder.address.city}
-                      {selectedOrder.address.city && " - "}
-                      {selectedOrder.address.pincode}
-                      {selectedOrder.address.pincode && " - "}
-                      {selectedOrder.address.state}
+                      {selectedOrder.address?.city}
+                      {selectedOrder.address?.city && " - "}
+                      {selectedOrder.address?.pincode}
+                      {selectedOrder.address?.pincode && " - "}
+                      {selectedOrder.address?.state}
                     </p>
                   )}
+
+                {(selectedOrder.merchant_address || selectedOrder.merchant_city || selectedOrder.merchant_state || selectedOrder.merchant_pincode) && (
+                  <div className="mt-3">
+                    <p className="text-xs text-gray-500">Merchant Address</p>
+                    {typeof selectedOrder.merchant_address === "object" ? (
+                      <p className="text-sm sm:text-base">
+                        {selectedOrder.merchant_address.address}
+                        {selectedOrder.merchant_address.city ? `, ${selectedOrder.merchant_address.city}` : ""}
+                        {selectedOrder.merchant_address.state ? `, ${selectedOrder.merchant_address.state}` : ""}
+                        {selectedOrder.merchant_address.pincode ? ` - ${selectedOrder.merchant_address.pincode}` : ""}
+                      </p>
+                    ) : (
+                      <p className="text-sm sm:text-base">
+                        {selectedOrder.merchant_address}
+                        {selectedOrder.merchant_city ? `, ${selectedOrder.merchant_city}` : ""}
+                        {selectedOrder.merchant_state ? `, ${selectedOrder.merchant_state}` : ""}
+                        {selectedOrder.merchant_pincode ? ` - ${selectedOrder.merchant_pincode}` : ""}
+                      </p>
+                    )}
+                  </div>
+                )}
 
               </div>
             )}
 
             {/* ================= ACTION BUTTONS ================= */}
+            <div className="border-t pt-4 flex flex-col sm:flex-row gap-3 sm:gap-4">
+              <button
+                onClick={() => generateOrderPdf(selectedOrder)}
+                className="flex-1 px-4 sm:px-6 py-2 text-sm sm:text-base rounded-lg bg-blue-600 text-white hover:bg-blue-700 font-medium flex items-center justify-center gap-2"
+              >
+                <Download size={17} /> Download Bill PDF
+              </button>
+
+              <button
+                onClick={() => sendBillOnWhatsApp(selectedOrder)}
+                className="flex-1 px-4 sm:px-6 py-2 text-sm sm:text-base rounded-lg bg-green-600 text-white hover:bg-green-700 font-medium flex items-center justify-center gap-2"
+              >
+                <MessageCircle size={17} /> Send on WhatsApp
+              </button>
+            </div>
+
             {/* <div className="border-t pt-4 flex flex-col sm:flex-row gap-3 sm:gap-4">
  <button
  onClick={() => handleStatusUpdate(selectedOrder)}
