@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import 'react-quill/dist/quill.snow.css';
 import {
   BarChart,
@@ -14,7 +14,6 @@ import {
   Cell
 } from 'recharts';
 import {
-  TrendingUp,
   Calendar,
   ShoppingCart,
   IndianRupee,
@@ -31,6 +30,10 @@ const Dashboard1 = () => {
   const [stats, setStats] = useState([]);
   const [postData, setPostData] = useState([]);
   const [totalUsers, setTotalUsers] = useState(0);
+  const [dashboardOrders, setDashboardOrders] = useState([]);
+  const [profitPeriod, setProfitPeriod] = useState('today');
+  const [profitFromDate, setProfitFromDate] = useState('');
+  const [profitToDate, setProfitToDate] = useState('');
 
   useEffect(() => {
     fetchDashboardStats();
@@ -61,13 +64,11 @@ const Dashboard1 = () => {
 
       // ✅ Always fallback to empty array
       const orders = json.success ? json.data || [] : [];
+      setDashboardOrders(orders);
 
       /* ================= DATES ================= */
 
       const today = new Date().toISOString().split('T')[0];
-      const yesterday = new Date(Date.now() - 86400000)
-        .toISOString()
-        .split('T')[0];
 
       /* ================= STATS ================= */
 
@@ -88,18 +89,6 @@ const Dashboard1 = () => {
         o.created_at?.startsWith(today)
       );
 
-      const yesterdayOrdersCount = orders.filter(o =>
-        o.created_at?.startsWith(yesterday)
-      ).length;
-
-      const growthRate =
-        yesterdayOrdersCount === 0
-          ? '0%'
-          : `${Math.round(
-            ((todayOrders.length - yesterdayOrdersCount) /
-              yesterdayOrdersCount) *
-            100
-          )}%`;
 
       const todayAccepted = todayOrders.filter(
         o => o.order_status === 'accepted'
@@ -131,12 +120,6 @@ const Dashboard1 = () => {
           value: `₹${creditAmount}`,
           icon: <IndianRupee />,
           color: 'bg-purple-500'
-        },
-        {
-          title: 'Growth Rate',
-          value: growthRate,
-          icon: <TrendingUp />,
-          color: 'bg-yellow-500'
         },
         {
           title: 'Today Orders',
@@ -206,6 +189,49 @@ const Dashboard1 = () => {
     { name: 'Other', value: 5, color: '#ef4444' }
   ];
 
+  const profitTotal = useMemo(() => {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    const startOfWeek = new Date(startOfToday);
+    startOfWeek.setDate(startOfWeek.getDate() - 6);
+
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const customFrom = profitFromDate ? new Date(`${profitFromDate}T00:00:00`) : null;
+    const customTo = profitToDate ? new Date(`${profitToDate}T23:59:59`) : null;
+
+    return dashboardOrders.reduce((orderProfit, order) => {
+      if (!order.created_at) return orderProfit;
+
+      const orderDate = new Date(order.created_at.replace(' ', 'T'));
+      const inPeriod =
+        profitPeriod === 'today'
+          ? orderDate >= startOfToday
+          : profitPeriod === 'week'
+            ? orderDate >= startOfWeek
+            : profitPeriod === 'month'
+              ? orderDate >= startOfMonth
+              : Boolean(
+                (!customFrom || orderDate >= customFrom) &&
+                (!customTo || orderDate <= customTo)
+              );
+
+      if (!inPeriod) return orderProfit;
+
+      const items = Array.isArray(order.items) ? order.items : [];
+      const itemProfit = items.reduce((sum, item) => {
+        const margin = Number(
+          item.margin_price ?? item.marginPrice ?? item.profit_margin ?? 0
+        ) || 0;
+        const quantity = Number(item.quantity ?? item.qty ?? 1) || 1;
+        return sum + (margin * quantity);
+      }, 0);
+
+      return orderProfit + itemProfit;
+    }, 0);
+  }, [dashboardOrders, profitPeriod, profitFromDate, profitToDate]);
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -214,6 +240,53 @@ const Dashboard1 = () => {
           Dashboard
         </h1>
         <p className="text-gray-600 mt-1">Welcome back! {user?.name}</p>
+      </div>
+
+      {/* Profit Filter */}
+      <div className="bg-white p-4 rounded-xl shadow-sm border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <p className="text-gray-500 text-sm">Profit</p>
+          <p className="text-2xl font-bold mt-1">₹{profitTotal.toFixed(2)}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border p-1 bg-gray-50">
+          {[
+            ['today', 'Day'],
+            ['week', 'Week'],
+            ['month', 'Month'],
+            ['custom', 'Custom'],
+          ].map(([value, label]) => (
+            <button
+              key={value}
+              onClick={() => setProfitPeriod(value)}
+              className={`px-3 py-2 text-sm rounded-md ${profitPeriod === value ? 'bg-green-600 text-white' : 'text-gray-600 hover:bg-white'}`}
+            >
+              {label}
+            </button>
+          ))}
+          </div>
+
+          {profitPeriod === 'custom' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="date"
+                value={profitFromDate}
+                onChange={(event) => setProfitFromDate(event.target.value)}
+                className="px-3 py-2 border rounded-lg text-sm bg-white"
+                aria-label="Profit from date"
+              />
+              <span className="text-xs text-gray-500">to</span>
+              <input
+                type="date"
+                value={profitToDate}
+                min={profitFromDate}
+                onChange={(event) => setProfitToDate(event.target.value)}
+                className="px-3 py-2 border rounded-lg text-sm bg-white"
+                aria-label="Profit to date"
+              />
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Stats */}

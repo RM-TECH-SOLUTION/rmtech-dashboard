@@ -54,6 +54,7 @@ const CatalogueItemForm = () => {
     price: "",
     comparePrice: "",
     costPrice: "",
+    marginPrice: "",
     stock: "",
     lowStockThreshold: 10,
 
@@ -79,6 +80,7 @@ const CatalogueItemForm = () => {
   const [variants, setVariants] = useState([
     {
       variantName: "",
+      marginPrice: "",
       quantityValue: "",
       quantityUnit: "g",
       price: "",
@@ -107,6 +109,7 @@ const CatalogueItemForm = () => {
 
           comparePrice: existing.compare_price ?? "",
           costPrice: existing.cost_price ?? "",
+          marginPrice: existing.margin_price ?? existing.marginPrice ?? existing.profit_margin ?? "",
           seoTitle: existing.seo_title ?? "",
           seoDescription: existing.seo_description ?? "",
           imei: existing.imei ?? existing.imei_number ?? existing.IMEI ?? "",
@@ -137,6 +140,7 @@ const CatalogueItemForm = () => {
       ...p,
       {
         variantName: "",
+        marginPrice: "",
         quantityValue: "",
         quantityUnit: "g",
         price: "",
@@ -172,6 +176,7 @@ const CatalogueItemForm = () => {
           price: v.price ?? "",
           comparePrice: v.compare_price ?? v.comparePrice ?? "",
           costPrice: v.cost_price ?? "",
+          marginPrice: v.margin_price ?? v.marginPrice ?? v.profit_margin ?? "",
 
           stock: v.stock ?? "",
           sku: v.sku ?? "",
@@ -192,15 +197,21 @@ const CatalogueItemForm = () => {
       let currentItemId = itemId;
 
       /* ---------- ITEM ---------- */
+      const itemPayload = {
+        ...form,
+        marginPrice: form.marginPrice,
+        margin_price: form.marginPrice,
+      };
+
       if (!itemId) {
-        const res = await dispatch(createCatalogItem(form));
+        const res = await dispatch(createCatalogItem(itemPayload));
         if (!res?.success || !res?.data?.id) {
           alert("Item creation failed");
           return;
         }
         currentItemId = res.data.id;
       } else {
-        await dispatch(updateCatalogItem({ id: itemId, data: form }));
+        await dispatch(updateCatalogItem({ id: itemId, data: itemPayload }));
       }
 
       /* ---------- VARIANTS ---------- */
@@ -225,6 +236,8 @@ const CatalogueItemForm = () => {
               quantityUnit: v.quantityUnit,
               price: v.price,
               comparePrice: v.comparePrice,
+              marginPrice: v.marginPrice,
+              margin_price: v.marginPrice,
               stock: v.stock,
               sku: v.sku,
               barcode: v.barcode,
@@ -235,6 +248,8 @@ const CatalogueItemForm = () => {
           await dispatch(
             createItemVariant({
               ...v,
+              marginPrice: v.marginPrice,
+              margin_price: v.marginPrice,
               itemId: currentItemId,
               merchantId: Number(form.merchantId),
             })
@@ -504,6 +519,7 @@ try {
             <Input label="Price *" type="number" value={form.price} onChange={(v) => update("price", v)} />
             <Input label="Compare Price" type="number" value={form.comparePrice} onChange={(v) => update("comparePrice", v)} />
             <Input label="Cost Price" type="number" value={form.costPrice} onChange={(v) => update("costPrice", v)} />
+            <Input label="Margin Price (Profit per Unit)" type="number" value={form.marginPrice} onChange={(v) => update("marginPrice", v)} />
             <Input label="Stock *" type="number" value={form.stock} onChange={(v) => update("stock", v)} />
             <Input label="Low Stock Threshold" type="number" value={form.lowStockThreshold} onChange={(v) => update("lowStockThreshold", v)} />
           </>
@@ -712,6 +728,12 @@ try {
                     type="number"
                     value={v.comparePrice}
                     onChange={(val) => updateVariant(i, "comparePrice", val)}
+                  />
+                  <Input
+                    label="Margin Price (Profit per Unit)"
+                    type="number"
+                    value={v.marginPrice}
+                    onChange={(val) => updateVariant(i, "marginPrice", val)}
                   />
                   <Input
                     label="Stock"

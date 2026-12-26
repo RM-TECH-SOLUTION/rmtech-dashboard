@@ -171,6 +171,10 @@ const addToCart = (product, variantFromScan = null) => {
   const itemImei = String(
     selected?.imei || selected?.imei_number || product?.imei || product?.imei_number || ""
   ).trim();
+  const itemMargin = Number(
+    selected?.margin_price ?? selected?.marginPrice ?? selected?.profit_margin ??
+    product?.margin_price ?? product?.marginPrice ?? product?.profit_margin ?? 0
+  ) || 0;
 
   const exist = cart.find(
     (item) =>
@@ -183,7 +187,7 @@ const addToCart = (product, variantFromScan = null) => {
       cart.map((item) =>
         item.id === product.id &&
         item.variantId === variantId
-          ? { ...item, qty: item.qty + 1, imei: itemImei || item.imei }
+          ? { ...item, qty: item.qty + 1, imei: itemImei || item.imei, marginPrice: itemMargin }
           : item
       )
     );
@@ -198,6 +202,8 @@ const addToCart = (product, variantFromScan = null) => {
         price,
         qty: 1,
         imei: itemImei,
+        marginPrice: itemMargin,
+        margin_price: itemMargin,
       },
     ]);
   }
@@ -332,6 +338,9 @@ const addToCart = (product, variantFromScan = null) => {
       variant_name: item.variant,
       variantId: item.variantId || "default",
       imei: item.imei || "",
+      margin_price: item.marginPrice || item.margin_price || 0,
+      marginPrice: item.marginPrice || item.margin_price || 0,
+      profit_margin: item.marginPrice || item.margin_price || 0,
       price: item.price,
       quantity: item.qty,
       total: item.qty * item.price
