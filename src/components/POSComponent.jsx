@@ -44,6 +44,7 @@ export default function POSComponent() {
   const [customerCity, setCustomerCity] = useState("");
   const [customerState, setCustomerState] = useState("");
   const [customerPincode, setCustomerPincode] = useState("");
+  const [gstRate, setGstRate] = useState(0);
 
   const posStoreType = String(
     merchantData?.storeType ||
@@ -253,9 +254,9 @@ const addToCart = (product, variantFromScan = null) => {
     merchantData?.gst || merchantData?.gst_number || merchantData?.gstNumber || ""
   ).trim().toUpperCase();
   const hasCustomerGst = Boolean(normalizedCustomerGst);
-  const gstRate = hasCustomerGst ? 18 : 0;
-  const cgstRate = hasCustomerGst ? 9 : 0;
-  const sgstRate = hasCustomerGst ? 9 : 0;
+  const effectiveGstRate = hasCustomerGst ? Number(gstRate) : 0;
+  const cgstRate = hasCustomerGst ? effectiveGstRate / 2 : 0;
+  const sgstRate = hasCustomerGst ? effectiveGstRate / 2 : 0;
   const taxableAmount = Number(discountedTotal.toFixed(2));
   const cgstAmount = hasCustomerGst
     ? Number((taxableAmount * cgstRate / 100).toFixed(2))
@@ -382,8 +383,8 @@ const addToCart = (product, variantFromScan = null) => {
       taxableAmount,
       gst_applicable: hasCustomerGst,
       gstApplicable: hasCustomerGst,
-      gst_rate: gstRate,
-      gstRate,
+      gst_rate: effectiveGstRate,
+      gstRate: effectiveGstRate,
       gst_amount: gstAmount,
       gstAmount,
       cgst_rate: cgstRate,
@@ -464,6 +465,9 @@ const addToCart = (product, variantFromScan = null) => {
       customerState: customerState.trim(),
       customerPincode: customerPincode.trim(),
       gstAmount,
+      gstRate: effectiveGstRate,
+      cgstRate,
+      sgstRate,
       cgstAmount,
       sgstAmount,
       merchantName: merchantName || "RM Tech Store",
@@ -483,6 +487,7 @@ const addToCart = (product, variantFromScan = null) => {
     setCustomerCity("");
     setCustomerState("");
     setCustomerPincode("");
+    setGstRate(0);
     setShowCheckout(false);
 
     // 🔥 NEW: Thermal Print
@@ -499,7 +504,7 @@ ${orderData.items.map(i =>
 ------------------------
 Subtotal: ₹${orderData.total}
 Discount: ₹${orderData.discount}
-${orderData.customerGst ? `Customer GST: ${orderData.customerGst}\nCGST (9%): ₹${orderData.cgstAmount}\nSGST (9%): ₹${orderData.sgstAmount}\n` : ""}
+${orderData.customerGst ? `Customer GST: ${orderData.customerGst}\nCGST (${orderData.cgstRate}%): ₹${orderData.cgstAmount}\nSGST (${orderData.sgstRate}%): ₹${orderData.sgstAmount}\n` : ""}
 ${orderData.customerName ? `Customer: ${orderData.customerName}\n` : ""}${orderData.customerPhone ? `Phone: ${orderData.customerPhone}\n` : ""}${orderData.customerAddress ? `Address: ${orderData.customerAddress}\n` : ""}${orderData.customerCity ? `City: ${orderData.customerCity}\n` : ""}${orderData.customerState ? `State: ${orderData.customerState}\n` : ""}${orderData.customerPincode ? `Pincode: ${orderData.customerPincode}\n` : ""}${orderData.customerImei ? `IMEI: ${orderData.customerImei}\n` : ""}
 TOTAL: ₹${orderData.finalTotal}
 
@@ -549,6 +554,11 @@ await fetch("http://localhost:5000/print", {
 
     if (!customerPhone.trim()) {
       alert("Customer number is mandatory");
+      return;
+    }
+
+    if (normalizedCustomerGst && effectiveGstRate <= 0) {
+      alert("Please select the GST percentage");
       return;
     }
 
@@ -957,13 +967,31 @@ const handleBarcodeScan = (code) => {
                 className="w-full border rounded-lg p-2"
               />
 
-              <input
-                type="text"
-                placeholder="GST Number (if applicable)"
-                value={customerGst}
-                onChange={(e) => setCustomerGst(e.target.value.toUpperCase())}
-                className="w-full border rounded-lg p-2"
-              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="GST Number (if applicable)"
+                  value={customerGst}
+                  onChange={(e) => setCustomerGst(e.target.value.toUpperCase())}
+                  className="w-full border rounded-lg p-2"
+                />
+                <select
+                  value={gstRate}
+                  onChange={(e) => setGstRate(Number(e.target.value))}
+                  disabled={!normalizedCustomerGst}
+                  className="w-full border rounded-lg p-2 bg-white disabled:bg-gray-100 disabled:text-gray-400"
+                  aria-label="GST percentage"
+                >
+                  <option value={0}>Select GST %</option>
+                  <option value={2}>GST 2%</option>
+                  <option value={4}>GST 4%</option>
+                  <option value={5}>GST 5%</option>
+                  <option value={9}>GST 9%</option>
+                  <option value={12}>GST 12%</option>
+                  <option value={18}>GST 18%</option>
+                  <option value={28}>GST 28%</option>
+                </select>
+              </div>
 
               {showImeiField && (
                 <input
@@ -1076,11 +1104,11 @@ const handleBarcodeScan = (code) => {
                     <span>₹{taxableAmount}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>CGST (9%)</span>
+                    <span>CGST ({cgstRate}%)</span>
                     <span>₹{cgstAmount}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>SGST (9%)</span>
+                    <span>SGST ({sgstRate}%)</span>
                     <span>₹{sgstAmount}</span>
                   </div>
                 </>
@@ -1222,11 +1250,11 @@ const handleBarcodeScan = (code) => {
               <span>₹{lastOrder.taxableAmount}</span>
             </div>
             <div className="flex justify-between">
-              <span>CGST (9%)</span>
+              <span>CGST ({lastOrder.cgstRate ?? 0}%)</span>
               <span>₹{lastOrder.cgstAmount}</span>
             </div>
             <div className="flex justify-between">
-              <span>SGST (9%)</span>
+              <span>SGST ({lastOrder.sgstRate ?? 0}%)</span>
               <span>₹{lastOrder.sgstAmount}</span>
             </div>
           </>
