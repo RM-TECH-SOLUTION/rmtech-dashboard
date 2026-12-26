@@ -37,6 +37,26 @@ export default function POSComponent() {
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [search, setSearch] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [customerName, setCustomerName] = useState("");
+  const [customerGst, setCustomerGst] = useState("");
+  const [customerImei, setCustomerImei] = useState("");
+  const [customerAddress, setCustomerAddress] = useState("");
+  const [customerCity, setCustomerCity] = useState("");
+  const [customerState, setCustomerState] = useState("");
+  const [customerPincode, setCustomerPincode] = useState("");
+
+  const posStoreType = String(
+    merchantData?.storeType ||
+    merchantData?.store_type ||
+    merchantData?.businessType ||
+    merchantData?.storeCategory ||
+    merchantData?.type ||
+    ""
+  ).trim();
+  const posMerchantName = String(merchantData?.name || merchantData?.merchantName || "");
+  const isMobileStore = /(mobile|electronics|computer)/i.test(
+    `${posStoreType} ${posMerchantName}`
+  );
 
   const [cart, setCart] = useState([]);
   const [selectedVariants, setSelectedVariants] = useState({});
@@ -148,6 +168,9 @@ const addToCart = (product, variantFromScan = null) => {
   const variantId = selected?.id || "default";
   const variantName = selected?.variant_name || "";
   const price = Number(selected?.price || product.price || 0);
+  const itemImei = String(
+    selected?.imei || selected?.imei_number || product?.imei || product?.imei_number || ""
+  ).trim();
 
   const exist = cart.find(
     (item) =>
@@ -160,7 +183,7 @@ const addToCart = (product, variantFromScan = null) => {
       cart.map((item) =>
         item.id === product.id &&
         item.variantId === variantId
-          ? { ...item, qty: item.qty + 1 }
+          ? { ...item, qty: item.qty + 1, imei: itemImei || item.imei }
           : item
       )
     );
@@ -174,6 +197,7 @@ const addToCart = (product, variantFromScan = null) => {
         variant: variantName,
         price,
         qty: 1,
+        imei: itemImei,
       },
     ]);
   }
@@ -216,7 +240,41 @@ const addToCart = (product, variantFromScan = null) => {
   /* ================= TOTAL ================= */
 
   const total = cart.reduce((sum, i) => sum + i.qty * i.price, 0);
-  const finalTotal = total - discount;
+  const discountedTotal = total - discount;
+
+  const normalizedCustomerGst = customerGst.trim().toUpperCase();
+  const merchantGst = String(
+    merchantData?.gst || merchantData?.gst_number || merchantData?.gstNumber || ""
+  ).trim().toUpperCase();
+  const hasCustomerGst = Boolean(normalizedCustomerGst);
+  const gstRate = hasCustomerGst ? 18 : 0;
+  const cgstRate = hasCustomerGst ? 9 : 0;
+  const sgstRate = hasCustomerGst ? 9 : 0;
+  const taxableAmount = Number(discountedTotal.toFixed(2));
+  const cgstAmount = hasCustomerGst
+    ? Number((taxableAmount * cgstRate / 100).toFixed(2))
+    : 0;
+  const sgstAmount = hasCustomerGst
+    ? Number((taxableAmount * sgstRate / 100).toFixed(2))
+    : 0;
+  const gstAmount = Number((cgstAmount + sgstAmount).toFixed(2));
+  const finalTotal = Number((taxableAmount + gstAmount).toFixed(2));
+
+  const merchantAddress = String(
+    merchantData?.address || merchantData?.merchantAddress || ""
+  ).trim();
+  const merchantCity = String(
+    merchantData?.city || merchantData?.merchantCity || ""
+  ).trim();
+  const merchantState = String(
+    merchantData?.state || merchantData?.merchantState || ""
+  ).trim();
+  const merchantPincode = String(
+    merchantData?.pincode || merchantData?.pin_code || merchantData?.postalCode || ""
+  ).trim();
+
+  const cartImei = cart.find((item) => String(item.imei || "").trim())?.imei || "";
+  const showImeiField = isMobileStore || Boolean(cartImei);
 
   const spendAmount = Number(loyaltySettings?.spend_amount || 0);
   const rewardPoints = Number(loyaltySettings?.reward_points || 0);
@@ -273,24 +331,81 @@ const addToCart = (product, variantFromScan = null) => {
       item_name: item.name,
       variant_name: item.variant,
       variantId: item.variantId || "default",
+      imei: item.imei || "",
       price: item.price,
       quantity: item.qty,
       total: item.qty * item.price
     }));
 
     const payload = {
-      merchant_id: merchantData?.merchant_id,
+      merchant_id: merchantData?.merchant_id || merchantData?.merchantId || "",
+      merchant_gst: merchantGst,
+      merchantGst,
+      merchant_gst_number: merchantGst,
+      merchantGstNumber: merchantGst,
       user_id: 0,
       phone: customerPhone || "POS",
+      customer_name: customerName.trim() || "",
+      customerName: customerName.trim() || "",
+      customer_gst: normalizedCustomerGst,
+      customerGst: normalizedCustomerGst,
+      customer_address: customerAddress.trim(),
+      customerAddress: customerAddress.trim(),
+      customer_city: customerCity.trim(),
+      customerCity: customerCity.trim(),
+      customer_state: customerState.trim(),
+      customerState: customerState.trim(),
+      customer_pincode: customerPincode.trim(),
+      customerPincode: customerPincode.trim(),
+      merchant_address: merchantAddress,
+      merchantAddress,
+      merchant_city: merchantCity,
+      merchantCity,
+      merchant_state: merchantState,
+      merchantState,
+      merchant_pincode: merchantPincode,
+      merchantPincode,
+      imei: showImeiField ? customerImei.trim() || "" : "",
+      customerImei: showImeiField ? customerImei.trim() || "" : "",
       items,
       amount: Number(finalTotal),
+      taxable_amount: taxableAmount,
+      taxableAmount,
+      gst_applicable: hasCustomerGst,
+      gstApplicable: hasCustomerGst,
+      gst_rate: gstRate,
+      gstRate,
+      gst_amount: gstAmount,
+      gstAmount,
+      cgst_rate: cgstRate,
+      cgstRate,
+      cgst_amount: cgstAmount,
+      cgstAmount,
+      sgst_rate: sgstRate,
+      sgstRate,
+      sgst_amount: sgstAmount,
+      sgstAmount,
       orderType: `offline[${paymentMethod}]`,
       couponDiscount: discount || 0,
       pointsDiscount: 0,
       earnedPoints: earnedPoints || 0,
       address: JSON.stringify({
         source: "POS",
-        counter: "Dashboard POS"
+        counter: "Dashboard POS",
+        customer_name: customerName.trim() || "",
+        customer_gst: normalizedCustomerGst,
+        phone: customerPhone || "",
+        address: customerAddress.trim(),
+        city: customerCity.trim(),
+        state: customerState.trim(),
+        pincode: customerPincode.trim(),
+        imei: showImeiField ? (customerImei.trim() || "") : "",
+        merchant_address: {
+          address: merchantAddress,
+          city: merchantCity,
+          state: merchantState,
+          pincode: merchantPincode
+        }
       })
     };
 
@@ -325,6 +440,23 @@ const addToCart = (product, variantFromScan = null) => {
       discount,
       finalTotal,
       paymentMethod,
+      customerName: customerName.trim(),
+      customerPhone: customerPhone.trim(),
+      customerGst: normalizedCustomerGst,
+      customerImei: showImeiField ? customerImei.trim() : "",
+      merchantGst,
+      merchantAddress,
+      merchantCity,
+      merchantState,
+      merchantPincode,
+      taxableAmount,
+      customerAddress: customerAddress.trim(),
+      customerCity: customerCity.trim(),
+      customerState: customerState.trim(),
+      customerPincode: customerPincode.trim(),
+      gstAmount,
+      cgstAmount,
+      sgstAmount,
       merchantName: merchantName || "RM Tech Store",
       logo: logo || ""
     };
@@ -334,6 +466,14 @@ const addToCart = (product, variantFromScan = null) => {
     setLastOrder(orderData);
 
     setCart([]);
+    setCustomerName("");
+    setCustomerPhone("");
+    setCustomerGst("");
+    setCustomerImei("");
+    setCustomerAddress("");
+    setCustomerCity("");
+    setCustomerState("");
+    setCustomerPincode("");
     setShowCheckout(false);
 
     // 🔥 NEW: Thermal Print
@@ -350,6 +490,8 @@ ${orderData.items.map(i =>
 ------------------------
 Subtotal: ₹${orderData.total}
 Discount: ₹${orderData.discount}
+${orderData.customerGst ? `Customer GST: ${orderData.customerGst}\nCGST (9%): ₹${orderData.cgstAmount}\nSGST (9%): ₹${orderData.sgstAmount}\n` : ""}
+${orderData.customerName ? `Customer: ${orderData.customerName}\n` : ""}${orderData.customerPhone ? `Phone: ${orderData.customerPhone}\n` : ""}${orderData.customerAddress ? `Address: ${orderData.customerAddress}\n` : ""}${orderData.customerCity ? `City: ${orderData.customerCity}\n` : ""}${orderData.customerState ? `State: ${orderData.customerState}\n` : ""}${orderData.customerPincode ? `Pincode: ${orderData.customerPincode}\n` : ""}${orderData.customerImei ? `IMEI: ${orderData.customerImei}\n` : ""}
 TOTAL: ₹${orderData.finalTotal}
 
 Payment: ${orderData.paymentMethod}
@@ -362,7 +504,7 @@ await fetch("http://localhost:5000/print", {
   headers: {
     "Content-Type": "application/json",
   },
-  body: JSON.stringify(orderData),
+  body: JSON.stringify({ ...orderData, billText }),
 });
       } catch (err) {
         console.error("Print error:", err);
@@ -378,10 +520,31 @@ await fetch("http://localhost:5000/print", {
 
 };
 
+  const openCheckout = () => {
+    if (cart.length === 0) {
+      alert("Cart empty");
+      return;
+    }
+
+    const firstImei = cart.find((item) => String(item.imei || "").trim())?.imei;
+    if (firstImei) setCustomerImei(String(firstImei).trim());
+    setShowCheckout(true);
+  };
+
   const handleCheckout = () => {
 
     if (cart.length === 0) {
       alert("Cart empty");
+      return;
+    }
+
+    if (!customerPhone.trim()) {
+      alert("Customer number is mandatory");
+      return;
+    }
+
+    if (!customerAddress.trim() || !customerCity.trim() || !customerState.trim() || !customerPincode.trim()) {
+      alert("Customer address, city, state and pincode are mandatory");
       return;
     }
 
@@ -744,7 +907,7 @@ const handleBarcodeScan = (code) => {
             </div>
 
             <button
-              onClick={() => setShowCheckout(true)}
+              onClick={openCheckout}
               className="w-full mt-4 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white"
             >
               Checkout
@@ -761,19 +924,86 @@ const handleBarcodeScan = (code) => {
       {showCheckout && (
         <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 p-4">
 
-          <div className="bg-white w-full max-w-md rounded-xl shadow-lg p-6">
+          <div className="bg-white w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-xl shadow-lg p-6">
 
             <h2 className="text-xl font-bold mb-4">Checkout</h2>
 
-            {/* Customer Phone */}
+            {/* Customer Details */}
 
-            <input
-              type="tel"
-              placeholder="Customer Phone"
-              value={customerPhone}
-              onChange={(e) => setCustomerPhone(e.target.value)}
-              className="w-full border rounded-lg p-2 mb-3"
-            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+              <input
+                type="text"
+                placeholder="Customer Name"
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                className="w-full border rounded-lg p-2"
+              />
+
+              <input
+                type="tel"
+                required
+                placeholder="Customer Number *"
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value)}
+                className="w-full border rounded-lg p-2"
+              />
+
+              <input
+                type="text"
+                placeholder="GST Number (if applicable)"
+                value={customerGst}
+                onChange={(e) => setCustomerGst(e.target.value.toUpperCase())}
+                className="w-full border rounded-lg p-2"
+              />
+
+              {showImeiField && (
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="Mobile IMEI Number"
+                  value={customerImei}
+                  onChange={(e) => setCustomerImei(e.target.value.replace(/[^0-9]/g, ""))}
+                  className="w-full border rounded-lg p-2"
+                />
+              )}
+
+              <input
+                type="text"
+                required
+                placeholder="Customer Address *"
+                value={customerAddress}
+                onChange={(e) => setCustomerAddress(e.target.value)}
+                className="w-full border rounded-lg p-2 sm:col-span-2"
+              />
+
+              <input
+                type="text"
+                required
+                placeholder="City *"
+                value={customerCity}
+                onChange={(e) => setCustomerCity(e.target.value)}
+                className="w-full border rounded-lg p-2"
+              />
+
+              <input
+                type="text"
+                required
+                placeholder="State *"
+                value={customerState}
+                onChange={(e) => setCustomerState(e.target.value)}
+                className="w-full border rounded-lg p-2"
+              />
+
+              <input
+                type="text"
+                inputMode="numeric"
+                required
+                placeholder="Pincode *"
+                value={customerPincode}
+                onChange={(e) => setCustomerPincode(e.target.value.replace(/[^0-9]/g, ""))}
+                className="w-full border rounded-lg p-2"
+              />
+            </div>
 
             {/* Coupon */}
 
@@ -828,6 +1058,23 @@ const handleBarcodeScan = (code) => {
                   <span>Discount</span>
                   <span>-₹{discount}</span>
                 </div>
+              )}
+
+              {hasCustomerGst && (
+                <>
+                  <div className="flex justify-between">
+                    <span>Taxable Amount</span>
+                    <span>₹{taxableAmount}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>CGST (9%)</span>
+                    <span>₹{cgstAmount}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>SGST (9%)</span>
+                    <span>₹{sgstAmount}</span>
+                  </div>
+                </>
               )}
 
               <div className="flex justify-between font-bold text-lg">
@@ -942,6 +1189,38 @@ const handleBarcodeScan = (code) => {
             <span>Discount</span>
             <span>-₹{lastOrder?.discount}</span>
           </div>
+        )}
+
+        {(lastOrder?.customerName || lastOrder?.customerPhone || lastOrder?.customerGst || lastOrder?.customerImei) && (
+          <div className="my-2">
+            {lastOrder?.merchantGst && <div>Merchant GST: {lastOrder.merchantGst}</div>}
+            {lastOrder?.merchantAddress && <div>Merchant Address: {lastOrder.merchantAddress}</div>}
+            {lastOrder?.customerName && <div>Customer: {lastOrder.customerName}</div>}
+            {lastOrder?.customerPhone && <div>Phone: {lastOrder.customerPhone}</div>}
+            {lastOrder?.customerGst && <div>GST: {lastOrder.customerGst}</div>}
+            {lastOrder?.customerAddress && <div>Address: {lastOrder.customerAddress}</div>}
+            {lastOrder?.customerCity && <div>City: {lastOrder.customerCity}</div>}
+            {lastOrder?.customerState && <div>State: {lastOrder.customerState}</div>}
+            {lastOrder?.customerPincode && <div>Pincode: {lastOrder.customerPincode}</div>}
+            {lastOrder?.customerImei && <div>IMEI: {lastOrder.customerImei}</div>}
+          </div>
+        )}
+
+        {lastOrder?.customerGst && (
+          <>
+            <div className="flex justify-between">
+              <span>Taxable Amount</span>
+              <span>₹{lastOrder.taxableAmount}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>CGST (9%)</span>
+              <span>₹{lastOrder.cgstAmount}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>SGST (9%)</span>
+              <span>₹{lastOrder.sgstAmount}</span>
+            </div>
+          </>
         )}
 
         <div className="flex justify-between font-bold mt-2">

@@ -47,6 +47,7 @@ const CatalogueItemForm = () => {
     brand: "",
     sku: "",
     barcode: "",
+    imei: "",
     category: modelId,
     description: "",
 
@@ -108,6 +109,7 @@ const CatalogueItemForm = () => {
           costPrice: existing.cost_price ?? "",
           seoTitle: existing.seo_title ?? "",
           seoDescription: existing.seo_description ?? "",
+          imei: existing.imei ?? existing.imei_number ?? existing.IMEI ?? "",
         }));
         setVariants(existing.variants || variants);
       }
@@ -435,6 +437,13 @@ try {
               label="SKU *"
               value={form.sku}
               onChange={(v) => update("sku", v)}
+            />
+
+            <Input
+              label="IMEI Number"
+              value={form.imei}
+              onChange={(v) => update("imei", v.replace(/[^0-9]/g, ""))}
+              type="text"
             />
 
             <div className="flex gap-2 mt-2"
