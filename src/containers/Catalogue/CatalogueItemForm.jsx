@@ -45,6 +45,7 @@ const CatalogueItemForm = () => {
 
     name: "",
     brand: "",
+    model: "",
     sku: "",
     barcode: "",
     imei: "",
@@ -107,6 +108,7 @@ const CatalogueItemForm = () => {
           ...p,
           ...existing,
 
+          model: existing.model ?? existing.model_name ?? existing.modelName ?? "",
           comparePrice: existing.compare_price ?? "",
           costPrice: existing.cost_price ?? "",
           marginPrice: existing.margin_price ?? existing.marginPrice ?? existing.profit_margin ?? "",
@@ -199,6 +201,8 @@ const CatalogueItemForm = () => {
       /* ---------- ITEM ---------- */
       const itemPayload = {
         ...form,
+        model: form.model,
+        model_name: form.model,
         marginPrice: form.marginPrice,
         margin_price: form.marginPrice,
       };
@@ -448,17 +452,18 @@ try {
           <>
             <Input label="Product Name *" value={form.name} onChange={(v) => update("name", v)} />
             <Input label="Brand *" value={form.brand} onChange={(v) => update("brand", v)} />
-            <Input
-              label="SKU *"
-              value={form.sku}
-              onChange={(v) => update("sku", v)}
-            />
-
-            <Input
+            <Input label="Model" value={form.model} onChange={(v) => update("model", v)} />
+            
+             <Input
               label="IMEI Number"
               value={form.imei}
               onChange={(v) => update("imei", v.replace(/[^0-9]/g, ""))}
               type="text"
+            />
+            <Input
+              label="SKU *"
+              value={form.sku}
+              onChange={(v) => update("sku", v)}
             />
 
             <div className="flex gap-2 mt-2"

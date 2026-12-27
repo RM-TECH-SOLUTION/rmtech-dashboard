@@ -199,6 +199,7 @@ const addToCart = (product, variantFromScan = null) => {
         id: product.id,
         variantId,
         name: product.name,
+        model: String(product?.model || product?.model_name || product?.modelName || "").trim(),
         variant: variantName,
         price,
         qty: 1,
@@ -336,6 +337,8 @@ const addToCart = (product, variantFromScan = null) => {
     const items = cart.map((item) => ({
       item_id: item.id,
       item_name: item.name,
+      model: item.model || "",
+      model_name: item.model || "",
       variant_name: item.variant,
       variantId: item.variantId || "default",
       imei: item.imei || "",
@@ -498,7 +501,7 @@ ${orderData.merchantName}
 ------------------------
 
 ${orderData.items.map(i =>
-  `${i.item_name} x${i.quantity}  ₹${i.price}`
+  `${i.item_name}${i.model ? ` (${i.model})` : ""} x${i.quantity}  ₹${i.price}`
 ).join("\n")}
 
 ------------------------
@@ -871,6 +874,7 @@ const handleBarcodeScan = (code) => {
 
                 <div>
                   <p className="font-semibold">{item.name}</p>
+                  {item.model && <p className="text-xs text-gray-500">Model: {item.model}</p>}
                   <p className="text-sm text-gray-500">
                     {item.variant} • ₹{item.price}
                   </p>
@@ -946,6 +950,22 @@ const handleBarcodeScan = (code) => {
           <div className="bg-white w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-xl shadow-lg p-6">
 
             <h2 className="text-xl font-bold mb-4">Checkout</h2>
+
+            <div className="mb-4 border-b pb-3 space-y-2">
+              <h3 className="font-semibold text-sm">Items</h3>
+              {cart.map((item) => (
+                <div key={`${item.id}-${item.variantId}-checkout`} className="flex justify-between gap-3 text-sm">
+                  <span>
+                    {item.name}
+                    {item.model ? ` · ${item.model}` : ""}
+                    {item.variant ? ` · ${item.variant}` : ""}
+                    {item.imei ? ` · IMEI ${item.imei}` : ""}
+                    {` × ${item.qty}`}
+                  </span>
+                  <span className="whitespace-nowrap">₹{(item.qty * item.price).toFixed(2)}</span>
+                </div>
+              ))}
+            </div>
 
             {/* Customer Details */}
 
@@ -1197,6 +1217,10 @@ const handleBarcodeScan = (code) => {
 
             <div>
               <div>{item.item_name}</div>
+
+              {item.model && (
+                <div className="text-xs text-gray-500">Model: {item.model}</div>
+              )}
 
               {item.variant_name && (
                 <div className="text-xs text-gray-500">
