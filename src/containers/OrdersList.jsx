@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Search, ChevronLeft, ChevronRight, Download, Upload, MessageCircle } from "lucide-react";
 import { jsPDF } from "jspdf";
-import POSInvoice from "../components/POSInvoice";
+import POSInvoice, { appendInvoiceToPdf } from "../components/POSInvoice";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchCMSData } from "../redux/actions/cmsActions";
 
@@ -374,31 +374,23 @@ const OrdersList = () => {
     };
   };
 
-  const exportFilteredOrdersPdf = () => {
+  const exportFilteredOrdersPdf = async () => {
     if (filteredOrders.length === 0) {
       alert("No orders available for the current filters");
       return;
     }
 
-    const doc = new jsPDF();
-    let y = 18;
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(16);
-    doc.text("Orders Report", 105, y, { align: "center" });
-    y += 12;
-
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    filteredOrders.forEach((order) => {
-      if (y > 270) {
-        doc.addPage();
-        y = 18;
+    try {
+      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+      for (let index = 0; index < filteredOrders.length; index += 1) {
+        if (index > 0) doc.addPage("a4", "portrait");
+        await appendInvoiceToPdf(doc, toInvoiceData(filteredOrders[index]));
       }
-      doc.text(`Order ${order.id} | ${order.date} | ${order.customer} | Rs ${order.amountNumber.toFixed(2)} | ${order.gst_applicable ? "GST" : "Non-GST"}`, 18, y);
-      y += 7;
-    });
-
-    doc.save("Orders-Report.pdf");
+      doc.save("Orders-Invoices.pdf");
+    } catch (error) {
+      console.error("Invoice export failed:", error);
+      alert("Could not export the filtered invoices. Please try again.");
+    }
   };
 
   const sendBillOnWhatsApp = async (order) => {

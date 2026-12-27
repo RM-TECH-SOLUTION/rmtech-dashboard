@@ -69,6 +69,11 @@
   line-height: 1.45;
 }
 
+.invoice-paper,
+.invoice-paper * {
+  box-sizing: border-box;
+}
+
 .invoice-header {
   display: grid;
   grid-template-columns: 22mm minmax(0, 1fr) auto;
@@ -96,6 +101,7 @@
 }
 
 .invoice-shop-details h1 {
+  overflow-wrap: anywhere;
   margin: 0 0 4px;
   color: #1f3040;
   font-size: 21px;
@@ -106,6 +112,13 @@
   margin: 2px 0;
   color: #475461;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.invoice-shop-details {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .invoice-gstin {
@@ -113,6 +126,9 @@
 }
 
 .invoice-kind {
+  min-width: 0;
+  max-width: 40mm;
+  overflow-wrap: anywhere;
   align-self: start;
   text-align: right;
   font-size: 12px;
@@ -154,6 +170,8 @@
 
 .invoice-meta strong,
 .invoice-customer-grid strong {
+  overflow-wrap: anywhere;
+  word-break: break-word;
   color: #253544;
   font-size: 10px;
   font-weight: 600;
@@ -186,12 +204,17 @@
 
 .invoice-items-table {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   border-collapse: collapse;
-  table-layout: auto;
+  table-layout: fixed;
   font-size: 8px;
 }
 
 .invoice-items-table th {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   padding: 7px 4px;
   border: 1px solid #aeb8c1;
   background: #edf0f3;
@@ -203,21 +226,69 @@
 
 .invoice-items-table th:first-child,
 .invoice-items-table td:first-child {
-  min-width: 45mm;
   text-align: left;
 }
 
 .invoice-items-table td {
+  min-width: 0;
+  max-width: 0;
   padding: 7px 4px;
   border: 1px solid #cbd2d9;
   text-align: right;
   vertical-align: top;
   overflow-wrap: anywhere;
+  word-break: break-word;
 }
+
+.invoice-items-retail th:nth-child(1),
+.invoice-items-retail td:nth-child(1) { width: 43%; }
+.invoice-items-retail th:nth-child(2),
+.invoice-items-retail td:nth-child(2) { width: 8%; }
+.invoice-items-retail th:nth-child(3),
+.invoice-items-retail td:nth-child(3) { width: 17%; }
+.invoice-items-retail th:nth-child(4),
+.invoice-items-retail td:nth-child(4) { width: 14%; }
+.invoice-items-retail th:nth-child(5),
+.invoice-items-retail td:nth-child(5) { width: 18%; }
+
+.invoice-items-gst:not(.invoice-items-igst) th:nth-child(1),
+.invoice-items-gst:not(.invoice-items-igst) td:nth-child(1) { width: 28%; }
+.invoice-items-gst:not(.invoice-items-igst) th:nth-child(2),
+.invoice-items-gst:not(.invoice-items-igst) td:nth-child(2) { width: 7%; }
+.invoice-items-gst:not(.invoice-items-igst) th:nth-child(3),
+.invoice-items-gst:not(.invoice-items-igst) td:nth-child(3) { width: 5%; }
+.invoice-items-gst:not(.invoice-items-igst) th:nth-child(4),
+.invoice-items-gst:not(.invoice-items-igst) td:nth-child(4) { width: 9%; }
+.invoice-items-gst:not(.invoice-items-igst) th:nth-child(5),
+.invoice-items-gst:not(.invoice-items-igst) td:nth-child(5) { width: 8%; }
+.invoice-items-gst:not(.invoice-items-igst) th:nth-child(6),
+.invoice-items-gst:not(.invoice-items-igst) td:nth-child(6) { width: 10%; }
+.invoice-items-gst:not(.invoice-items-igst) th:nth-child(7),
+.invoice-items-gst:not(.invoice-items-igst) td:nth-child(7) { width: 6%; }
+.invoice-items-gst:not(.invoice-items-igst) th:nth-child(8),
+.invoice-items-gst:not(.invoice-items-igst) td:nth-child(8),
+.invoice-items-gst:not(.invoice-items-igst) th:nth-child(9),
+.invoice-items-gst:not(.invoice-items-igst) td:nth-child(9) { width: 9%; }
+.invoice-items-gst:not(.invoice-items-igst) th:nth-child(10),
+.invoice-items-gst:not(.invoice-items-igst) td:nth-child(10) { width: 9%; }
+
+.invoice-items-igst th:nth-child(1), .invoice-items-igst td:nth-child(1) { width: 30%; }
+.invoice-items-igst th:nth-child(2), .invoice-items-igst td:nth-child(2) { width: 7%; }
+.invoice-items-igst th:nth-child(3), .invoice-items-igst td:nth-child(3) { width: 5%; }
+.invoice-items-igst th:nth-child(4), .invoice-items-igst td:nth-child(4) { width: 10%; }
+.invoice-items-igst th:nth-child(5), .invoice-items-igst td:nth-child(5) { width: 8%; }
+.invoice-items-igst th:nth-child(6), .invoice-items-igst td:nth-child(6) { width: 11%; }
+.invoice-items-igst th:nth-child(7), .invoice-items-igst td:nth-child(7) { width: 7%; }
+.invoice-items-igst th:nth-child(8), .invoice-items-igst td:nth-child(8) { width: 11%; }
+.invoice-items-igst th:nth-child(9), .invoice-items-igst td:nth-child(9) { width: 11%; }
 
 .invoice-items-table td strong,
 .invoice-items-table td small {
   display: block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   text-align: left;
 }
 
@@ -306,14 +377,23 @@
     width: 100%;
     min-height: 0;
     padding: 24px 18px;
-    overflow-x: auto;
+    overflow-x: hidden;
   }
   .invoice-header { grid-template-columns: 54px minmax(0, 1fr); gap: 9px; }
   .invoice-logo, .invoice-logo-placeholder { width: 52px; height: 52px; }
   .invoice-shop-details h1 { font-size: 17px; }
   .invoice-kind { grid-column: 2; text-align: left; font-size: 10px; }
   .invoice-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .invoice-items-table { min-width: 620px; }
+  .invoice-items-table {
+    width: 100%;
+    min-width: 0;
+    font-size: 6px;
+  }
+  .invoice-items-table th,
+  .invoice-items-table td {
+    padding: 4px 2px;
+    font-size: 6px;
+  }
   .invoice-footer { grid-template-columns: 1fr; gap: 18px; }
   .invoice-totals { width: 100%; max-width: 300px; margin-left: auto; }
   .invoice-signature { margin-top: 50px; }

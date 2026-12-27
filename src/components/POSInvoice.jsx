@@ -50,13 +50,9 @@ const loadLogo = (url) => new Promise((resolve) => {
   image.src = url;
 });
 
-export default function POSInvoice({ invoice, onClose }) {
-  if (!invoice) return null;
+export const appendInvoiceToPdf = async (doc, invoice) => {
   const gstInvoice = invoice.type === "gst";
   const invoiceDate = invoice.date || new Date().toLocaleDateString("en-IN");
-
-  const downloadPdf = async () => {
-    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
     const left = 14;
     const right = 196;
     const pageBottom = 282;
@@ -74,13 +70,26 @@ export default function POSInvoice({ invoice, onClose }) {
     doc.text(invoice.shop.name || "Mobile Shop", titleX, y + 6);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8.5);
-    doc.text(doc.splitTextToSize(invoice.shop.address || "", 100), titleX, y + 12);
-    doc.text([invoice.shop.phone, invoice.shop.email].filter(Boolean).join("  |  "), titleX, y + 21);
+    const headerTextWidth = logoData ? 100 : 132;
+    const addressLines = doc.splitTextToSize(invoice.shop.address || "", headerTextWidth);
+    doc.text(addressLines, titleX, y + 12);
+    const contactLines = doc.splitTextToSize(
+      [invoice.shop.phone, invoice.shop.email].filter(Boolean).join("  |  "),
+      headerTextWidth
+    );
+    const contactY = y + 12 + addressLines.length * 4 + 2;
+    doc.text(contactLines, titleX, contactY);
+    const gstY = contactY + contactLines.length * 4 + 2;
     if (gstInvoice) {
-      doc.text(`GSTIN: ${invoice.shop.gstin || "-"}    State: ${invoice.shop.state || "-"} (${invoice.shop.stateCode || "-"})`, titleX, y + 26);
+      const gstLines = doc.splitTextToSize(
+        `GSTIN: ${invoice.shop.gstin || "-"}    State: ${invoice.shop.state || "-"} (${invoice.shop.stateCode || "-"})`,
+        headerTextWidth
+      );
+      doc.text(gstLines, titleX, gstY);
     }
 
-    y += gstInvoice ? 37 : 31;
+    const headerBottom = gstInvoice ? gstY + 4 : contactY + contactLines.length * 4;
+    y += Math.max(gstInvoice ? 37 : 31, headerBottom - y + 7);
     doc.setDrawColor(180, 188, 198);
     doc.line(left, y, right, y);
     y += 8;
@@ -110,40 +119,66 @@ export default function POSInvoice({ invoice, onClose }) {
     }
     y += invoice.customer.imei ? 37 : 31;
 
-    const columns = gstInvoice
-      ? [left, 72, 86, 98, 112, 126, 140, 154, 168, right]
-      : [left, 115, 135, 158, right];
+    const tableWidth = right - left;
+    const columnWidths = gstInvoice
+      ? invoice.taxMode === "igst"
+        ? [30, 7, 5, 10, 8, 11, 7, 11, 11]
+        : [28, 7, 5, 9, 8, 10, 6, 9, 9, 9]
+      : [43, 8, 17, 14, 18];
+    const columns = [left];
+    columnWidths.forEach((width, index) => {
+      columns.push(index === columnWidths.length - 1
+        ? right
+        : columns[index] + tableWidth * width / 100);
+    });
     const headers = gstInvoice
       ? ["Description", "HSN", "Qty", "Unit", "Disc.", "Taxable", "Rate", invoice.taxMode === "igst" ? "IGST" : "CGST", invoice.taxMode === "igst" ? "" : "SGST", "Total"]
       : ["Description", "Qty", "Unit Price", "Discount", "Amount"];
-    const tableWidth = right - left;
-    doc.setFillColor(235, 239, 243);
-    doc.rect(left, y, tableWidth, 9, "F");
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(gstInvoice ? 6.5 : 8);
-    headers.forEach((header, index) => {
-      if (header) doc.text(header, columns[index] + 1, y + 6);
-    });
+    const drawTableHeader = () => {
+      doc.setFillColor(235, 239, 243);
+      doc.rect(left, y, tableWidth, 9, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(gstInvoice ? 6.5 : 8);
+      headers.forEach((header, index) => {
+        if (header) {
+          const headerWidth = columns[index + 1] - columns[index] - 2;
+          doc.text(doc.splitTextToSize(header, headerWidth), columns[index] + 1, y + 5);
+        }
+      });
+      columns.forEach((column) => doc.line(column, y, column, y + 9));
+      doc.line(left, y + 9, right, y + 9);
+    };
+    drawTableHeader();
     y += 9;
     doc.setFont("helvetica", "normal");
 
     invoice.items.forEach((item) => {
-      if (y > pageBottom - 34) {
-        doc.addPage();
-        y = 18;
-      }
       const description = [item.item_name, item.brand, item.model, item.variant_name, item.imei ? `IMEI ${item.imei}` : ""]
         .filter(Boolean).join(" / ");
-      const rowHeight = Math.max(10, doc.splitTextToSize(description, gstInvoice ? 55 : 82).length * 4 + 5);
-      doc.setDrawColor(215, 220, 226);
-      doc.line(left, y + rowHeight, right, y + rowHeight);
-      doc.setFontSize(gstInvoice ? 6.2 : 8);
-      doc.text(doc.splitTextToSize(description, gstInvoice ? 55 : 82), columns[0] + 1, y + 5);
+      const descriptionWidth = Math.max(20, columns[1] - columns[0] - 3);
+      const descriptionLines = doc.splitTextToSize(description, descriptionWidth);
       const values = gstInvoice
         ? [null, item.hsn || "-", String(item.quantity), formatCurrency(item.price), formatCurrency(item.discount), formatCurrency(item.taxable), `${invoice.gstRate}%`, formatCurrency(invoice.taxMode === "igst" ? item.igst : item.cgst), invoice.taxMode === "igst" ? "" : formatCurrency(item.sgst), formatCurrency(item.total)]
         : [null, String(item.quantity), formatCurrency(item.price), formatCurrency(item.discount), formatCurrency(item.total)];
+      const valueLines = values.map((value, index) => value === null || value === ""
+        ? []
+        : doc.splitTextToSize(String(value), Math.max(8, columns[index + 1] - columns[index] - 2)));
+      const rowLineCount = Math.max(descriptionLines.length, ...valueLines.map((lines) => lines.length));
+      const rowHeight = Math.max(10, rowLineCount * (gstInvoice ? 3.2 : 4) + 5);
+
+      if (y + rowHeight > pageBottom - 34) {
+        doc.addPage();
+        y = 18;
+        drawTableHeader();
+        y += 9;
+      }
+      doc.setDrawColor(215, 220, 226);
+      doc.line(left, y + rowHeight, right, y + rowHeight);
+      columns.forEach((column) => doc.line(column, y, column, y + rowHeight));
+      doc.setFontSize(gstInvoice ? 6.2 : 8);
+      doc.text(descriptionLines, columns[0] + 1, y + 5);
       values.forEach((value, index) => {
-        if (value !== null) doc.text(String(value), columns[index] + 1, y + 5);
+        if (value !== null && value !== "") doc.text(valueLines[index], columns[index] + 1, y + 5);
       });
       y += rowHeight;
     });
@@ -188,6 +223,17 @@ export default function POSInvoice({ invoice, onClose }) {
     y = Math.min(pageBottom - 8, Math.max(y + 20, 260));
     doc.line(145, y, right, y);
     doc.text("Authorized Signature", 145, y + 5);
+    return doc;
+};
+
+export default function POSInvoice({ invoice, onClose }) {
+  if (!invoice) return null;
+  const gstInvoice = invoice.type === "gst";
+  const invoiceDate = invoice.date || new Date().toLocaleDateString("en-IN");
+
+  const downloadPdf = async () => {
+    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    await appendInvoiceToPdf(doc, invoice);
     doc.save(`Invoice-${invoice.number}.pdf`);
   };
 
@@ -235,7 +281,7 @@ export default function POSInvoice({ invoice, onClose }) {
           </div>
         </section>
 
-        <table className="invoice-items-table">
+        <table className={`invoice-items-table ${gstInvoice ? "invoice-items-gst" : "invoice-items-retail"} ${gstInvoice && invoice.taxMode === "igst" ? "invoice-items-igst" : ""}`}>
           <thead>
             {gstInvoice ? (
               <tr><th>Item description</th><th>HSN</th><th>Qty</th><th>Unit price</th><th>Discount</th><th>Taxable</th><th>Rate</th><th>{invoice.taxMode === "igst" ? "IGST" : "CGST"}</th>{invoice.taxMode !== "igst" && <th>SGST</th>}<th>Amount</th></tr>
