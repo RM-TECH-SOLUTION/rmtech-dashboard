@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Search, ChevronLeft, ChevronRight, Download, Upload, MessageCircle } from "lucide-react";
 import { jsPDF } from "jspdf";
+import POSInvoice from "../components/POSInvoice";
 
 /* ================= ORDER STATUS CONFIG ================= */
 
@@ -30,6 +31,20 @@ const PAYMENT_STATUS_STYLES = {
 
 const ITEMS_PER_PAGE = 10;
 
+const parseJson = (value, fallback) => {
+  if (typeof value !== "string") return value ?? fallback;
+  try {
+    return JSON.parse(value);
+  } catch (error) {
+    return fallback;
+  }
+};
+
+const parseAmount = (value) => {
+  const amount = Number(String(value ?? 0).replace(/[₹,\s]/g, ""));
+  return Number.isFinite(amount) ? amount : 0;
+};
+
 /* ================= MAIN ================= */
 
 const OrdersList = () => {
@@ -43,6 +58,7 @@ const OrdersList = () => {
   const [dateTo, setDateTo] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [invoicePreview, setInvoicePreview] = useState(null);
 
   const token = localStorage.getItem("token");
   const user = JSON.parse(localStorage.getItem("user") || "{}");
@@ -75,7 +91,7 @@ const OrdersList = () => {
             }
 
             return {
-            id: item.order_id,
+            id: String(item.order_id || item.id || ""),
             customer: item.customer_name || item.customerName || item.user_id || "N/A",
             customer_name: item.customer_name || item.customerName || "",
             customerName: item.customer_name || item.customerName || "",
@@ -84,11 +100,16 @@ const OrdersList = () => {
               ? item.created_at.split(" ")[0]
               : "-",
             amount: `₹${item.amount}`,
-            amountNumber: Number(item.amount) || 0,
+            amountNumber: parseAmount(item.amount),
+            createdAt: item.created_at || "",
             orderType: item.orderType,
+            payment_method: item.payment_method || item.paymentMethod || "",
             discount: `₹${item.discount}`,
-            items: item.items,
+            discountNumber: parseAmount(item.discount ?? item.couponDiscount),
+            items: parseJson(item.items, []),
             address: parsedAddress,
+            invoice_type: item.invoice_type || item.invoiceType || "",
+            tax_mode: item.tax_mode || item.taxMode || "",
             customer_gst: item.customer_gst || item.customerGst || "",
             merchant_gst: item.merchant_gst || item.merchantGst || item.merchant_gst_number || "",
             customer_address: item.customer_address || item.customerAddress || parsedAddress?.address || "",
@@ -99,14 +120,20 @@ const OrdersList = () => {
             merchant_city: item.merchant_city || item.merchantCity || "",
             merchant_state: item.merchant_state || item.merchantState || "",
             merchant_pincode: item.merchant_pincode || item.merchantPincode || "",
-            gst_applicable: item.gst_applicable ?? item.gstApplicable ?? Boolean(item.customer_gst || item.customerGst),
+            gst_applicable: item.gst_applicable ?? item.gstApplicable ?? Boolean(item.invoice_type === "gst" || item.invoiceType === "gst" || item.customer_gst || item.customerGst),
             gst_rate: Number(item.gst_rate ?? item.gstRate ?? 0),
             gst_amount: Number(item.gst_amount ?? item.gstAmount ?? 0),
             cgst_rate: Number(item.cgst_rate ?? item.cgstRate ?? 0),
             cgst_amount: Number(item.cgst_amount ?? item.cgstAmount ?? 0),
             sgst_rate: Number(item.sgst_rate ?? item.sgstRate ?? 0),
             sgst_amount: Number(item.sgst_amount ?? item.sgstAmount ?? 0),
+            igst_rate: Number(item.igst_rate ?? item.igstRate ?? 0),
+            igst_amount: Number(item.igst_amount ?? item.igstAmount ?? 0),
+            round_off: Number(item.round_off ?? item.roundOff ?? 0),
             taxable_amount: Number(item.taxable_amount ?? item.taxableAmount ?? item.amount ?? 0),
+            place_of_supply: item.place_of_supply || item.placeOfSupply || parsedAddress?.state || "",
+            customer_state_code: item.customer_state_code || item.customerStateCode || parsedAddress?.state_code || "",
+            merchant_state_code: item.merchant_state_code || item.merchantStateCode || parsedAddress?.merchant_address?.state_code || "",
             imei: item.imei || item.customerImei || "",
             order_status: item.order_status ?? "pending",
             payment_status: item.payment_status ?? "pending",
@@ -384,6 +411,106 @@ const OrdersList = () => {
     }
 
     window.open(`https://api.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+  };
+
+  const toInvoiceData = (order) => {
+    const items = Array.isArray(order.items) ? order.items : [];
+    const address = typeof order.address === "object" ? order.address : parseJson(order.address, {});
+    const merchantAddress = typeof order.merchant_address === "object"
+      ? order.merchant_address
+      : parseJson(order.merchant_address, {});
+    const discount = parseAmount(order.discountNumber ?? order.discount);
+    const subtotal = items.reduce(
+      (sum, item) => sum + parseAmount(item.price) * parseAmount(item.quantity ?? item.qty ?? 1),
+      0
+    );
+    const gstRate = parseAmount(order.gst_rate);
+    const gstAmount = parseAmount(order.gst_amount);
+    const cgstAmount = parseAmount(order.cgst_amount);
+    const sgstAmount = parseAmount(order.sgst_amount);
+    const igstAmount = parseAmount(order.igst_amount);
+    const taxMode = order.tax_mode || order.taxMode || (igstAmount > 0 ? "igst" : "cgst_sgst");
+    const isGstInvoice = order.invoice_type === "gst" || order.gst_applicable;
+    const taxableAmount = parseAmount(order.taxable_amount || subtotal - discount);
+
+    const invoiceItems = items.map((item) => {
+      const quantity = parseAmount(item.quantity ?? item.qty ?? 1);
+      const price = parseAmount(item.price);
+      const lineGross = parseAmount(item.total) || price * quantity;
+      const lineDiscount = parseAmount(item.discount) || (subtotal ? discount * lineGross / subtotal : 0);
+      const taxable = parseAmount(item.taxable_amount ?? item.taxable) || Math.max(0, lineGross - lineDiscount);
+      const cgst = parseAmount(item.cgst_amount ?? item.cgst) || (subtotal ? cgstAmount * taxable / (taxableAmount || subtotal) : 0);
+      const sgst = parseAmount(item.sgst_amount ?? item.sgst) || (subtotal ? sgstAmount * taxable / (taxableAmount || subtotal) : 0);
+      const igst = parseAmount(item.igst_amount ?? item.igst) || (subtotal ? igstAmount * taxable / (taxableAmount || subtotal) : 0);
+
+      return {
+        ...item,
+        quantity,
+        price,
+        discount: Number(lineDiscount.toFixed(2)),
+        taxable: Number(taxable.toFixed(2)),
+        cgst: Number(cgst.toFixed(2)),
+        sgst: Number(sgst.toFixed(2)),
+        igst: Number(igst.toFixed(2)),
+        total: parseAmount(item.invoice_total) || (isGstInvoice ? taxable + cgst + sgst + igst : lineGross),
+      };
+    });
+
+    const customerAddress = [
+      order.customer_address || address.address,
+      order.customer_city || address.city,
+      order.customer_state || address.state,
+      order.customer_pincode || address.pincode,
+    ].filter(Boolean).join(", ");
+
+    return {
+      type: isGstInvoice ? "gst" : "non-gst",
+      number: String(order.invoice_number || order.invoiceNumber || order.id),
+      date: order.createdAt || order.date,
+      shop: {
+        name: merchantName,
+        logo: merchantData?.store_logo || merchantData?.storeLogo || merchantData?.type_logo || merchantData?.typeLogo || "",
+        address: [
+          typeof merchantAddress === "string" ? merchantAddress : merchantAddress.address || order.merchant_address,
+          order.merchant_city || merchantAddress.city,
+          order.merchant_state || merchantAddress.state,
+          order.merchant_pincode || merchantAddress.pincode,
+        ].filter(Boolean).join(", "),
+        phone: merchantData?.phone || merchantData?.phone_number || "",
+        email: merchantData?.email || merchantData?.email_address || "",
+        gstin: order.merchant_gst || merchantData?.gst || merchantData?.gst_number || "",
+        state: order.merchant_state || merchantAddress.state || merchantData?.state || merchantData?.business_state || "",
+        stateCode: order.merchant_state_code || order.merchantStateCode || merchantData?.state_code || merchantData?.stateCode || "",
+      },
+      customer: {
+        name: order.customer_name || order.customerName || order.customer,
+        phone: order.phone,
+        address: customerAddress,
+        gstin: order.customer_gst,
+      },
+      supply: {
+        state: order.place_of_supply || order.placeOfSupply || order.customer_state || address.state || "",
+        stateCode: order.customer_state_code || order.customerStateCode || address.state_code || "",
+      },
+      taxMode,
+      items: invoiceItems,
+      subtotal,
+      discount,
+      taxableAmount,
+      gstRate,
+      taxAmount: gstAmount,
+      gstAmount,
+      cgstRate: parseAmount(order.cgst_rate),
+      cgstAmount,
+      sgstRate: parseAmount(order.sgst_rate),
+      sgstAmount,
+      igstRate: parseAmount(order.igst_rate),
+      igstAmount,
+      roundOff: parseAmount(order.round_off),
+      grandTotal: parseAmount(order.amountNumber),
+      paymentMode: order.payment_method || order.orderType?.match(/offline\[(.*?)\]/)?.[1]?.toUpperCase() || "Cash",
+      terms: merchantData?.invoice_terms || merchantData?.invoiceTerms || "",
+    };
   };
 
   const handleRejectOrder = async (order) => {
@@ -914,10 +1041,10 @@ const OrdersList = () => {
             {/* ================= ACTION BUTTONS ================= */}
             <div className="border-t pt-4 flex flex-col sm:flex-row gap-3 sm:gap-4">
               <button
-                onClick={() => generateOrderPdf(selectedOrder)}
+                onClick={() => setInvoicePreview(toInvoiceData(selectedOrder))}
                 className="flex-1 px-4 sm:px-6 py-2 text-sm sm:text-base rounded-lg bg-blue-600 text-white hover:bg-blue-700 font-medium flex items-center justify-center gap-2"
               >
-                <Download size={17} /> Download Bill PDF
+                <Download size={17} /> View / Download Invoice
               </button>
 
               <button
@@ -974,6 +1101,8 @@ const OrdersList = () => {
           </div>
         </div>
       )}
+
+      <POSInvoice invoice={invoicePreview} onClose={() => setInvoicePreview(null)} />
 
     </div>
   );

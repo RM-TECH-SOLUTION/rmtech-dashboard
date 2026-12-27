@@ -29,7 +29,13 @@ export default function POSComponent() {
   const billLogoConfig = cmsData.find(
     (item) => item.modelSlug === "billLogo"
   );
-  const logo = billLogoConfig?.cms?.logo?.fieldValue;
+  const merchantLogo =
+    merchantData?.store_logo ||
+    merchantData?.storeLogo ||
+    merchantData?.type_logo ||
+    merchantData?.typeLogo ||
+    "";
+  const logo = merchantLogo || billLogoConfig?.cms?.logo?.fieldValue || "";
   const merchantName = billLogoConfig?.cms?.merchantName?.fieldValue;
 
   console.log("Logo:hhh", logo);
@@ -519,7 +525,7 @@ const addToCart = (product, variantFromScan = null) => {
       date: data.created_at || new Date().toLocaleDateString("en-IN"),
       shop: {
         name: merchantName || merchantData?.name || merchantData?.merchantName || "Mobile Shop",
-        logo: logo || merchantData?.store_logo || merchantData?.storeLogo || "",
+        logo,
         address: [merchantAddress, merchantCity, merchantState, merchantPincode].filter(Boolean).join(", "),
         phone: merchantData?.phone || merchantData?.phone_number || "",
         email: merchantData?.email || merchantData?.email_address || "",
@@ -557,7 +563,7 @@ const addToCart = (product, variantFromScan = null) => {
       terms: merchantData?.invoice_terms || merchantData?.invoiceTerms || "",
       taxAmount: gstAmount,
       merchantName: merchantName || merchantData?.name || "Mobile Shop",
-      logo: logo || merchantData?.store_logo || "",
+      logo,
       total,
       finalTotal: roundedTotal,
       paymentMethod,
