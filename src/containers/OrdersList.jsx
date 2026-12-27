@@ -47,6 +47,24 @@ const parseAmount = (value) => {
   return Number.isFinite(amount) ? amount : 0;
 };
 
+const parseBoolean = (value) => {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0;
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (["true", "1", "yes", "gst"].includes(normalized)) return true;
+    if (["false", "0", "no", "non-gst", "non gst", "none", ""].includes(normalized)) return false;
+  }
+  return null;
+};
+
+const parseInvoiceType = (value) => {
+  const normalized = String(value || "").trim().toLowerCase().replace(/[_\s]+/g, "-");
+  if (!normalized) return null;
+  if (normalized.includes("non-gst") || normalized === "none") return false;
+  return normalized.includes("gst") ? true : null;
+};
+
 /* ================= MAIN ================= */
 
 const OrdersList = () => {
@@ -105,6 +123,29 @@ const OrdersList = () => {
             if (typeof parsedAddress === "string") {
               try { parsedAddress = JSON.parse(parsedAddress); } catch (e) { parsedAddress = null; }
             }
+            const parsedItems = parseJson(item.items, []);
+            const invoiceType = item.invoice_type || item.invoiceType || parsedAddress?.invoice_type || parsedAddress?.invoiceType || "";
+            const taxMode = item.tax_mode || item.taxMode || parsedAddress?.tax_mode || parsedAddress?.taxMode || "";
+            const explicitGstType = parseInvoiceType(invoiceType);
+            const rawGstFlag = item.gst_applicable ?? item.gstApplicable ?? parsedAddress?.gst_applicable ?? parsedAddress?.gstApplicable;
+            const hasItemTaxes = Array.isArray(parsedItems) && parsedItems.some((line) =>
+              parseAmount(line.cgst_amount ?? line.cgst) > 0 ||
+              parseAmount(line.sgst_amount ?? line.sgst) > 0 ||
+              parseAmount(line.igst_amount ?? line.igst) > 0
+            );
+            const hasStoredTax =
+              parseAmount(item.gst_amount ?? item.gstAmount ?? parsedAddress?.gst_amount) > 0 ||
+              parseAmount(item.cgst_amount ?? item.cgstAmount ?? parsedAddress?.cgst_amount) > 0 ||
+              parseAmount(item.sgst_amount ?? item.sgstAmount ?? parsedAddress?.sgst_amount) > 0 ||
+              parseAmount(item.igst_amount ?? item.igstAmount ?? parsedAddress?.igst_amount) > 0 ||
+              String(taxMode).toLowerCase() === "igst" ||
+              String(taxMode).toLowerCase() === "cgst_sgst" ||
+              hasItemTaxes;
+            const gstApplicable = explicitGstType ?? (
+              hasStoredTax ||
+              parseBoolean(rawGstFlag) ||
+              Boolean(item.customer_gst || item.customerGst || parsedAddress?.customer_gst)
+            );
 
             return {
             id: String(item.order_id || item.id || ""),
@@ -122,10 +163,10 @@ const OrdersList = () => {
             payment_method: item.payment_method || item.paymentMethod || "",
             discount: `₹${item.discount}`,
             discountNumber: parseAmount(item.discount ?? item.couponDiscount),
-            items: parseJson(item.items, []),
+            items: parsedItems,
             address: parsedAddress,
-            invoice_type: item.invoice_type || item.invoiceType || "",
-            tax_mode: item.tax_mode || item.taxMode || "",
+            invoice_type: invoiceType,
+            tax_mode: taxMode,
             customer_gst: item.customer_gst || item.customerGst || "",
             merchant_gst: item.merchant_gst || item.merchantGst || item.merchant_gst_number || "",
             customer_address: item.customer_address || item.customerAddress || parsedAddress?.address || "",
@@ -136,18 +177,18 @@ const OrdersList = () => {
             merchant_city: item.merchant_city || item.merchantCity || "",
             merchant_state: item.merchant_state || item.merchantState || "",
             merchant_pincode: item.merchant_pincode || item.merchantPincode || "",
-            gst_applicable: item.gst_applicable ?? item.gstApplicable ?? Boolean(item.invoice_type === "gst" || item.invoiceType === "gst" || item.customer_gst || item.customerGst),
-            gst_rate: Number(item.gst_rate ?? item.gstRate ?? 0),
-            gst_amount: Number(item.gst_amount ?? item.gstAmount ?? 0),
-            cgst_rate: Number(item.cgst_rate ?? item.cgstRate ?? 0),
-            cgst_amount: Number(item.cgst_amount ?? item.cgstAmount ?? 0),
-            sgst_rate: Number(item.sgst_rate ?? item.sgstRate ?? 0),
-            sgst_amount: Number(item.sgst_amount ?? item.sgstAmount ?? 0),
-            igst_rate: Number(item.igst_rate ?? item.igstRate ?? 0),
-            igst_amount: Number(item.igst_amount ?? item.igstAmount ?? 0),
-            round_off: Number(item.round_off ?? item.roundOff ?? 0),
-            taxable_amount: Number(item.taxable_amount ?? item.taxableAmount ?? item.amount ?? 0),
-            place_of_supply: item.place_of_supply || item.placeOfSupply || parsedAddress?.state || "",
+            gst_applicable: gstApplicable,
+            gst_rate: parseAmount(item.gst_rate ?? item.gstRate ?? parsedAddress?.gst_rate ?? parsedAddress?.gstRate),
+            gst_amount: parseAmount(item.gst_amount ?? item.gstAmount ?? parsedAddress?.gst_amount ?? parsedAddress?.gstAmount),
+            cgst_rate: parseAmount(item.cgst_rate ?? item.cgstRate ?? parsedAddress?.cgst_rate ?? parsedAddress?.cgstRate),
+            cgst_amount: parseAmount(item.cgst_amount ?? item.cgstAmount ?? parsedAddress?.cgst_amount ?? parsedAddress?.cgstAmount),
+            sgst_rate: parseAmount(item.sgst_rate ?? item.sgstRate ?? parsedAddress?.sgst_rate ?? parsedAddress?.sgstRate),
+            sgst_amount: parseAmount(item.sgst_amount ?? item.sgstAmount ?? parsedAddress?.sgst_amount ?? parsedAddress?.sgstAmount),
+            igst_rate: parseAmount(item.igst_rate ?? item.igstRate ?? parsedAddress?.igst_rate ?? parsedAddress?.igstRate),
+            igst_amount: parseAmount(item.igst_amount ?? item.igstAmount ?? parsedAddress?.igst_amount ?? parsedAddress?.igstAmount),
+            round_off: parseAmount(item.round_off ?? item.roundOff ?? parsedAddress?.round_off ?? parsedAddress?.roundOff),
+            taxable_amount: parseAmount(item.taxable_amount ?? item.taxableAmount ?? parsedAddress?.taxable_amount ?? parsedAddress?.taxableAmount ?? item.amount),
+            place_of_supply: item.place_of_supply || item.placeOfSupply || parsedAddress?.place_of_supply || parsedAddress?.placeOfSupply || parsedAddress?.state || "",
             customer_state_code: item.customer_state_code || item.customerStateCode || parsedAddress?.state_code || "",
             merchant_state_code: item.merchant_state_code || item.merchantStateCode || parsedAddress?.merchant_address?.state_code || "",
             imei: item.imei || item.customer_imei || item.customerImei || parsedAddress?.imei || parsedAddress?.customerImei || "",
@@ -429,17 +470,33 @@ const OrdersList = () => {
       : parseJson(order.merchant_address, {});
     const discount = parseAmount(order.discountNumber ?? order.discount);
     const subtotal = items.reduce(
-      (sum, item) => sum + parseAmount(item.price) * parseAmount(item.quantity ?? item.qty ?? 1),
+      (sum, item) => sum + (parseAmount(item.total) || parseAmount(item.price) * parseAmount(item.quantity ?? item.qty ?? 1)),
       0
     );
-    const gstRate = parseAmount(order.gst_rate);
-    const gstAmount = parseAmount(order.gst_amount);
-    const cgstAmount = parseAmount(order.cgst_amount);
-    const sgstAmount = parseAmount(order.sgst_amount);
-    const igstAmount = parseAmount(order.igst_amount);
-    const taxMode = order.tax_mode || order.taxMode || (igstAmount > 0 ? "igst" : "cgst_sgst");
-    const isGstInvoice = order.invoice_type === "gst" || order.gst_applicable;
-    const taxableAmount = parseAmount(order.taxable_amount || subtotal - discount);
+    const invoiceType = order.invoice_type || order.invoiceType || address.invoice_type || address.invoiceType;
+    const sumItemTax = (snakeCase, camelCase) => items.reduce(
+      (sum, item) => sum + parseAmount(item[snakeCase] ?? item[camelCase]),
+      0
+    );
+    const itemTaxableAmount = items.reduce(
+      (sum, item) => sum + parseAmount(item.taxable_amount ?? item.taxable),
+      0
+    );
+    const taxableAmount = parseAmount(order.taxable_amount) || itemTaxableAmount || Math.max(0, subtotal - discount);
+    const cgstAmount = parseAmount(order.cgst_amount) || sumItemTax("cgst_amount", "cgst");
+    const sgstAmount = parseAmount(order.sgst_amount) || sumItemTax("sgst_amount", "sgst");
+    const igstAmount = parseAmount(order.igst_amount) || sumItemTax("igst_amount", "igst");
+    const gstAmount = parseAmount(order.gst_amount) || cgstAmount + sgstAmount + igstAmount;
+    const taxMode = order.tax_mode || order.taxMode || address.tax_mode || address.taxMode || (igstAmount > 0 ? "igst" : "cgst_sgst");
+    const explicitInvoiceType = parseInvoiceType(invoiceType);
+    const isGstInvoice = explicitInvoiceType ?? (
+      parseBoolean(order.gst_applicable) === true ||
+      gstAmount > 0 ||
+      igstAmount > 0 ||
+      Boolean(order.customer_gst)
+    );
+    const gstRate = parseAmount(order.gst_rate ?? order.gstRate ?? address.gst_rate ?? address.gstRate) ||
+      (taxableAmount > 0 ? Number((gstAmount / taxableAmount * 100).toFixed(2)) : 0);
 
     const invoiceItems = items.map((item) => {
       const quantity = parseAmount(item.quantity ?? item.qty ?? 1);
@@ -509,11 +566,11 @@ const OrdersList = () => {
       gstRate,
       taxAmount: gstAmount,
       gstAmount,
-      cgstRate: parseAmount(order.cgst_rate),
+      cgstRate: parseAmount(order.cgst_rate ?? order.cgstRate ?? address.cgst_rate ?? address.cgstRate) || (taxMode === "igst" ? 0 : gstRate / 2),
       cgstAmount,
-      sgstRate: parseAmount(order.sgst_rate),
+      sgstRate: parseAmount(order.sgst_rate ?? order.sgstRate ?? address.sgst_rate ?? address.sgstRate) || (taxMode === "igst" ? 0 : gstRate / 2),
       sgstAmount,
-      igstRate: parseAmount(order.igst_rate),
+      igstRate: parseAmount(order.igst_rate ?? order.igstRate ?? address.igst_rate ?? address.igstRate) || (taxMode === "igst" ? gstRate : 0),
       igstAmount,
       roundOff: parseAmount(order.round_off),
       grandTotal: parseAmount(order.amountNumber),
