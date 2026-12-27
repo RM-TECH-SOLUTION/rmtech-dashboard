@@ -72,6 +72,8 @@ export default function POSComponent() {
   const [selectedVariants, setSelectedVariants] = useState({});
 
   const [showCheckout, setShowCheckout] = useState(false);
+  const [showOrderConfirmation, setShowOrderConfirmation] = useState(false);
+  const [isConfirmingOrder, setIsConfirmingOrder] = useState(false);
   const [couponCode, setCouponCode] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [discount, setDiscount] = useState(0);
@@ -708,8 +710,16 @@ await fetch("http://localhost:5000/print", {
       return;
     }
 
-    createOrder();
+    setShowOrderConfirmation(true);
 
+  };
+
+  const confirmOrder = async () => {
+    if (isConfirmingOrder) return;
+    setIsConfirmingOrder(true);
+    await createOrder();
+    setIsConfirmingOrder(false);
+    setShowOrderConfirmation(false);
   };
 
   useEffect(() => {
@@ -1365,6 +1375,76 @@ const handleBarcodeScan = (code) => {
 
         </div>
       )}
+
+      {showOrderConfirmation && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-pos-order-title"
+            className="w-full max-w-md rounded-lg bg-white p-5 shadow-xl"
+          >
+            <h2 id="confirm-pos-order-title" className="text-lg font-bold text-slate-900">
+              Confirm Order
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Review the bill details before creating and printing this order.
+            </p>
+
+            <dl className="mt-4 space-y-2 border-y py-4 text-sm">
+              <div className="flex justify-between gap-4">
+                <dt className="text-slate-500">Invoice</dt>
+                <dd className="font-medium">{isGstInvoice ? "GST Tax Invoice" : "Non-GST Invoice"}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-slate-500">Customer</dt>
+                <dd className="font-medium text-right">{customerName.trim() || "Walk-in Customer"}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-slate-500">Mobile</dt>
+                <dd className="font-medium">{customerPhone}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-slate-500">Items</dt>
+                <dd className="font-medium">{cart.reduce((count, item) => count + Number(item.qty || 0), 0)}</dd>
+              </div>
+              {isGstInvoice && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-slate-500">Tax</dt>
+                  <dd className="font-medium">
+                    {isInterState ? `IGST ${igstRate}%` : `CGST ${cgstRate}% + SGST ${sgstRate}%`}
+                    {` · ₹${gstAmount.toFixed(2)}`}
+                  </dd>
+                </div>
+              )}
+              <div className="flex justify-between gap-4 pt-1 text-base">
+                <dt className="font-semibold">Grand Total</dt>
+                <dd className="font-bold">₹{roundedTotal.toFixed(2)}</dd>
+              </div>
+            </dl>
+
+            <div className="mt-4 flex gap-3">
+              <button
+                type="button"
+                onClick={() => setShowOrderConfirmation(false)}
+                disabled={isConfirmingOrder}
+                className="flex-1 rounded-md border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 disabled:opacity-50"
+              >
+                Back to Checkout
+              </button>
+              <button
+                type="button"
+                onClick={confirmOrder}
+                disabled={isConfirmingOrder}
+                className="flex-1 rounded-md bg-slate-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                {isConfirmingOrder ? "Processing…" : "Confirm & Print"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <POSInvoice invoice={lastOrder} onClose={() => setLastOrder(null)} />
     </div>
   );
