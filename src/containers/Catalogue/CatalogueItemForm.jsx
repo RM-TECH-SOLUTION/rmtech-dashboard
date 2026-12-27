@@ -46,6 +46,7 @@ const CatalogueItemForm = () => {
     name: "",
     brand: "",
     model: "",
+    hsn: "",
     sku: "",
     barcode: "",
     imei: "",
@@ -109,6 +110,7 @@ const CatalogueItemForm = () => {
           ...existing,
 
           model: existing.model ?? existing.model_name ?? existing.modelName ?? "",
+          hsn: existing.hsn ?? existing.hsn_code ?? existing.hsnCode ?? "",
           comparePrice: existing.compare_price ?? "",
           costPrice: existing.cost_price ?? "",
           marginPrice: existing.margin_price ?? existing.marginPrice ?? existing.profit_margin ?? "",
@@ -203,6 +205,8 @@ const CatalogueItemForm = () => {
         ...form,
         model: form.model,
         model_name: form.model,
+        hsn: form.hsn,
+        hsn_code: form.hsn,
         marginPrice: form.marginPrice,
         margin_price: form.marginPrice,
       };
@@ -453,6 +457,7 @@ try {
             <Input label="Product Name *" value={form.name} onChange={(v) => update("name", v)} />
             <Input label="Brand *" value={form.brand} onChange={(v) => update("brand", v)} />
             <Input label="Model" value={form.model} onChange={(v) => update("model", v)} />
+            <Input label="HSN Code (optional)" value={form.hsn} onChange={(v) => update("hsn", v)} />
             
              <Input
               label="IMEI Number"

@@ -24,6 +24,9 @@ const CreateMerchantForm = ({
   const [password, setPassword] = useState("");
   const [gst, setGst] = useState("");
   const [address, setAddress] = useState("");
+  const [businessState, setBusinessState] = useState("");
+  const [stateCode, setStateCode] = useState("");
+  const [invoiceTerms, setInvoiceTerms] = useState("");
   const [status, setStatus] = useState("active");
 
   const [webhookSecret, setWebhookSecret] = useState("");
@@ -52,6 +55,9 @@ const CreateMerchantForm = ({
       setPassword(initialData.password || "");
       setGst(initialData.gst || initialData.gst_number || "");
       setAddress(initialData.address || "");
+      setBusinessState(initialData.business_state || initialData.state || "");
+      setStateCode(initialData.state_code || initialData.stateCode || "");
+      setInvoiceTerms(initialData.invoice_terms || initialData.invoiceTerms || "");
       setStatus(initialData.status || "active");
       setWebhookSecret(initialData.webhookSecret || initialData.webhook_secret || "");
       setKeyId(initialData.keyId || initialData.key_id || "");
@@ -121,6 +127,12 @@ const CreateMerchantForm = ({
         phone,
         password,
         gst,
+        state: businessState,
+        business_state: businessState,
+        state_code: stateCode,
+        stateCode,
+        invoice_terms: invoiceTerms,
+        invoiceTerms,
         webhook_secret: webhookSecret,
         webhookSecret,
         key_id: keyId,
@@ -275,6 +287,38 @@ const CreateMerchantForm = ({
               onChange={(e) => setGst(e.target.value)}
               className="w-full px-4 py-3 border rounded-lg"
               placeholder="Enter GST"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium mb-1">Business State</label>
+            <input
+              value={businessState}
+              onChange={(e) => setBusinessState(e.target.value)}
+              className="w-full px-4 py-3 border rounded-lg"
+              placeholder="Enter state for GST place-of-supply"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium mb-1">GST State Code</label>
+            <input
+              value={stateCode}
+              onChange={(e) => setStateCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 2))}
+              className="w-full px-4 py-3 border rounded-lg"
+              placeholder="For example, 27"
+              inputMode="numeric"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-sm font-medium mb-1">Invoice Terms &amp; Conditions</label>
+            <textarea
+              value={invoiceTerms}
+              onChange={(e) => setInvoiceTerms(e.target.value)}
+              className="w-full px-4 py-3 border rounded-lg"
+              rows={3}
+              placeholder="Optional terms printed at the bottom of the invoice"
             />
           </div>
 

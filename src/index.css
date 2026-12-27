@@ -17,69 +17,23 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* ================= POS PRINT RECEIPT ================= */
-
-@media print {
-@media print {
-
-  body * {
-    visibility: hidden;
-  }
-
-  #print-bill,
-  #print-bill * {
-    visibility: visible;
-  }
-
-  #print-bill {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 280px;
-    font-family: monospace;
-    font-size: 13px;
-  }
-
-}
 @media print {
   body * {
-    visibility: hidden;
+    visibility: hidden !important;
   }
 
-  .print-area, .print-area * {
-    visibility: visible;
+  .invoice-overlay,
+  .invoice-overlay * {
+    visibility: visible !important;
   }
 
-  .print-area {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-  }
-}
-  body * {
-    visibility: hidden;
+  .invoice-toolbar {
+    display: none !important;
   }
 
-  /* POS BILL */
-  #print-bill,
-  #print-bill * {
-    visibility: visible;
-  }
-
-  /* BARCODE PRINT */
   .print-area,
   .print-area * {
-    visibility: visible;
-  }
-
-  #print-bill {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 280px;
-    font-family: monospace;
-    font-size: 13px;
+    visibility: visible !important;
   }
 
   .print-area {
@@ -87,7 +41,7 @@ body {
     top: 0;
     left: 0;
     width: 100%;
-    background: white;
+    background: #fff;
     padding: 20px;
   }
 }

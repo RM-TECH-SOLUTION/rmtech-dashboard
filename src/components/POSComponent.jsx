@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Search, Trash2 } from "lucide-react";
+import POSInvoice, { amountToWords } from "./POSInvoice";
 import { useDispatch, useSelector } from "react-redux";
 import {
   getLoyaltySettings,
@@ -43,8 +44,10 @@ export default function POSComponent() {
   const [customerAddress, setCustomerAddress] = useState("");
   const [customerCity, setCustomerCity] = useState("");
   const [customerState, setCustomerState] = useState("");
+  const [customerStateCode, setCustomerStateCode] = useState("");
   const [customerPincode, setCustomerPincode] = useState("");
   const [gstRate, setGstRate] = useState(0);
+  const [invoiceType, setInvoiceType] = useState("non-gst");
 
   const posStoreType = String(
     merchantData?.storeType ||
@@ -199,7 +202,9 @@ const addToCart = (product, variantFromScan = null) => {
         id: product.id,
         variantId,
         name: product.name,
+        brand: String(product?.brand || "").trim(),
         model: String(product?.model || product?.model_name || product?.modelName || "").trim(),
+        hsn: String(product?.hsn || product?.hsn_code || product?.hsnCode || "").trim(),
         variant: variantName,
         price,
         qty: 1,
@@ -254,19 +259,36 @@ const addToCart = (product, variantFromScan = null) => {
   const merchantGst = String(
     merchantData?.gst || merchantData?.gst_number || merchantData?.gstNumber || ""
   ).trim().toUpperCase();
-  const hasCustomerGst = Boolean(normalizedCustomerGst);
-  const effectiveGstRate = hasCustomerGst ? Number(gstRate) : 0;
-  const cgstRate = hasCustomerGst ? effectiveGstRate / 2 : 0;
-  const sgstRate = hasCustomerGst ? effectiveGstRate / 2 : 0;
+  const isGstInvoice = invoiceType === "gst";
+  const effectiveGstRate = isGstInvoice ? Number(gstRate) : 0;
+  const merchantStateCode = String(
+    merchantData?.state_code || merchantData?.stateCode || ""
+  ).trim();
+  const resolvedCustomerStateCode = String(
+    customerStateCode || (normalizedCustomerGst.length >= 2 ? normalizedCustomerGst.slice(0, 2) : "")
+  ).trim();
+  const isInterState = isGstInvoice && (
+    merchantStateCode && resolvedCustomerStateCode
+      ? merchantStateCode !== resolvedCustomerStateCode
+      : Boolean(customerState && merchantData?.state && customerState.trim().toLowerCase() !== String(merchantData.state).trim().toLowerCase())
+  );
+  const cgstRate = isGstInvoice && !isInterState ? effectiveGstRate / 2 : 0;
+  const sgstRate = isGstInvoice && !isInterState ? effectiveGstRate / 2 : 0;
+  const igstRate = isInterState ? effectiveGstRate : 0;
   const taxableAmount = Number(discountedTotal.toFixed(2));
-  const cgstAmount = hasCustomerGst
+  const cgstAmount = isGstInvoice && !isInterState
     ? Number((taxableAmount * cgstRate / 100).toFixed(2))
     : 0;
-  const sgstAmount = hasCustomerGst
+  const sgstAmount = isGstInvoice && !isInterState
     ? Number((taxableAmount * sgstRate / 100).toFixed(2))
     : 0;
-  const gstAmount = Number((cgstAmount + sgstAmount).toFixed(2));
+  const igstAmount = isInterState
+    ? Number((taxableAmount * igstRate / 100).toFixed(2))
+    : 0;
+  const gstAmount = Number((cgstAmount + sgstAmount + igstAmount).toFixed(2));
   const finalTotal = Number((taxableAmount + gstAmount).toFixed(2));
+  const roundedTotal = Math.round(finalTotal);
+  const roundOff = Number((roundedTotal - finalTotal).toFixed(2));
 
   const merchantAddress = String(
     merchantData?.address || merchantData?.merchantAddress || ""
@@ -275,7 +297,7 @@ const addToCart = (product, variantFromScan = null) => {
     merchantData?.city || merchantData?.merchantCity || ""
   ).trim();
   const merchantState = String(
-    merchantData?.state || merchantData?.merchantState || ""
+    merchantData?.state || merchantData?.business_state || merchantData?.merchantState || ""
   ).trim();
   const merchantPincode = String(
     merchantData?.pincode || merchantData?.pin_code || merchantData?.postalCode || ""
@@ -334,21 +356,38 @@ const addToCart = (product, variantFromScan = null) => {
 
     console.log(cart, "cartcartcart")
 
-    const items = cart.map((item) => ({
-      item_id: item.id,
-      item_name: item.name,
-      model: item.model || "",
-      model_name: item.model || "",
-      variant_name: item.variant,
-      variantId: item.variantId || "default",
-      imei: item.imei || "",
-      margin_price: item.marginPrice || item.margin_price || 0,
-      marginPrice: item.marginPrice || item.margin_price || 0,
-      profit_margin: item.marginPrice || item.margin_price || 0,
-      price: item.price,
-      quantity: item.qty,
-      total: item.qty * item.price
-    }));
+    const items = cart.map((item) => {
+      const lineGross = Number((item.qty * item.price).toFixed(2));
+      const lineDiscount = total > 0 ? Number((discount * lineGross / total).toFixed(2)) : 0;
+      const lineTaxable = Number((lineGross - lineDiscount).toFixed(2));
+      const lineCgst = isGstInvoice && !isInterState ? Number((lineTaxable * cgstRate / 100).toFixed(2)) : 0;
+      const lineSgst = isGstInvoice && !isInterState ? Number((lineTaxable * sgstRate / 100).toFixed(2)) : 0;
+      const lineIgst = isInterState ? Number((lineTaxable * igstRate / 100).toFixed(2)) : 0;
+
+      return {
+        item_id: item.id,
+        item_name: item.name,
+        brand: item.brand || "",
+        model: item.model || "",
+        model_name: item.model || "",
+        variant_name: item.variant,
+        variantId: item.variantId || "default",
+        imei: item.imei || "",
+        hsn: item.hsn || "",
+        margin_price: item.marginPrice || item.margin_price || 0,
+        marginPrice: item.marginPrice || item.margin_price || 0,
+        profit_margin: item.marginPrice || item.margin_price || 0,
+        price: item.price,
+        quantity: item.qty,
+        discount: lineDiscount,
+        taxable_amount: lineTaxable,
+        cgst_amount: lineCgst,
+        sgst_amount: lineSgst,
+        igst_amount: lineIgst,
+        invoice_total: Number((lineTaxable + lineCgst + lineSgst + lineIgst).toFixed(2)),
+        total: lineGross
+      };
+    });
 
     const payload = {
       merchant_id: merchantData?.merchant_id || merchantData?.merchantId || "",
@@ -376,18 +415,24 @@ const addToCart = (product, variantFromScan = null) => {
       merchantCity,
       merchant_state: merchantState,
       merchantState,
+      merchant_state_code: merchantStateCode,
+      merchantStateCode,
       merchant_pincode: merchantPincode,
       merchantPincode,
       imei: showImeiField ? customerImei.trim() || "" : "",
       customerImei: showImeiField ? customerImei.trim() || "" : "",
       items,
-      amount: Number(finalTotal),
+      invoice_type: invoiceType,
+      invoiceType,
+      amount: Number(roundedTotal),
       taxable_amount: taxableAmount,
       taxableAmount,
-      gst_applicable: hasCustomerGst,
-      gstApplicable: hasCustomerGst,
+      gst_applicable: isGstInvoice,
+      gstApplicable: isGstInvoice,
       gst_rate: effectiveGstRate,
       gstRate: effectiveGstRate,
+      tax_mode: isGstInvoice ? (isInterState ? "igst" : "cgst_sgst") : "none",
+      taxMode: isGstInvoice ? (isInterState ? "igst" : "cgst_sgst") : "none",
       gst_amount: gstAmount,
       gstAmount,
       cgst_rate: cgstRate,
@@ -398,6 +443,16 @@ const addToCart = (product, variantFromScan = null) => {
       sgstRate,
       sgst_amount: sgstAmount,
       sgstAmount,
+      igst_rate: igstRate,
+      igstRate,
+      igst_amount: igstAmount,
+      igstAmount,
+      round_off: roundOff,
+      roundOff,
+      place_of_supply: isGstInvoice ? customerState : "",
+      placeOfSupply: isGstInvoice ? customerState : "",
+      customer_state_code: isGstInvoice ? resolvedCustomerStateCode : "",
+      customerStateCode: isGstInvoice ? resolvedCustomerStateCode : "",
       orderType: `offline[${paymentMethod}]`,
       couponDiscount: discount || 0,
       pointsDiscount: 0,
@@ -411,12 +466,15 @@ const addToCart = (product, variantFromScan = null) => {
         address: customerAddress.trim(),
         city: customerCity.trim(),
         state: customerState.trim(),
+        state_code: resolvedCustomerStateCode,
         pincode: customerPincode.trim(),
         imei: showImeiField ? (customerImei.trim() || "") : "",
+        invoice_type: invoiceType,
         merchant_address: {
           address: merchantAddress,
           city: merchantCity,
           state: merchantState,
+          state_code: merchantStateCode,
           pincode: merchantPincode
         }
       })
@@ -446,12 +504,62 @@ const addToCart = (product, variantFromScan = null) => {
       return;
     }
 
-    // ✅ Save order for printing
+    const invoiceItems = items.map((item) => ({
+      ...item,
+      taxable: item.taxable_amount,
+      cgst: item.cgst_amount,
+      sgst: item.sgst_amount,
+      igst: item.igst_amount,
+      total: item.invoice_total,
+    }));
+
     const orderData = {
-      items,
-      total,
+      type: invoiceType,
+      number: String(data.order_id || data.orderId || data.data?.order_id || data.data?.id || `POS-${Date.now()}`),
+      date: data.created_at || new Date().toLocaleDateString("en-IN"),
+      shop: {
+        name: merchantName || merchantData?.name || merchantData?.merchantName || "Mobile Shop",
+        logo: logo || merchantData?.store_logo || merchantData?.storeLogo || "",
+        address: [merchantAddress, merchantCity, merchantState, merchantPincode].filter(Boolean).join(", "),
+        phone: merchantData?.phone || merchantData?.phone_number || "",
+        email: merchantData?.email || merchantData?.email_address || "",
+        gstin: merchantGst,
+        state: merchantState,
+        stateCode: merchantStateCode,
+      },
+      customer: {
+        name: customerName.trim(),
+        phone: customerPhone.trim(),
+        address: [customerAddress.trim(), customerCity.trim(), customerState.trim(), customerPincode.trim()].filter(Boolean).join(", "),
+        gstin: normalizedCustomerGst,
+      },
+      supply: {
+        state: customerState.trim(),
+        stateCode: resolvedCustomerStateCode,
+      },
+      taxMode: isGstInvoice ? (isInterState ? "igst" : "cgst_sgst") : "none",
+      items: invoiceItems,
+      subtotal: total,
       discount,
-      finalTotal,
+      taxableAmount,
+      gstAmount,
+      gstRate: effectiveGstRate,
+      cgstRate,
+      sgstRate,
+      igstRate,
+      cgstAmount,
+      sgstAmount,
+      igstAmount,
+      roundOff,
+      grandTotal: roundedTotal,
+      amountWords: amountToWords(roundedTotal),
+      paymentMode: paymentMethod === "upi" ? "UPI" : paymentMethod === "card" ? "Card" : "Cash",
+      terms: merchantData?.invoice_terms || merchantData?.invoiceTerms || "",
+      taxAmount: gstAmount,
+      merchantName: merchantName || merchantData?.name || "Mobile Shop",
+      logo: logo || merchantData?.store_logo || "",
+      total,
+      finalTotal: roundedTotal,
       paymentMethod,
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
@@ -459,22 +567,10 @@ const addToCart = (product, variantFromScan = null) => {
       customerImei: showImeiField ? customerImei.trim() : "",
       merchantGst,
       merchantAddress,
-      merchantCity,
-      merchantState,
-      merchantPincode,
-      taxableAmount,
       customerAddress: customerAddress.trim(),
       customerCity: customerCity.trim(),
       customerState: customerState.trim(),
       customerPincode: customerPincode.trim(),
-      gstAmount,
-      gstRate: effectiveGstRate,
-      cgstRate,
-      sgstRate,
-      cgstAmount,
-      sgstAmount,
-      merchantName: merchantName || "RM Tech Store",
-      logo: logo || ""
     };
 
     console.log(orderData,"orderDatahghggjkhiu");
@@ -489,6 +585,7 @@ const addToCart = (product, variantFromScan = null) => {
     setCustomerAddress("");
     setCustomerCity("");
     setCustomerState("");
+    setCustomerStateCode("");
     setCustomerPincode("");
     setGstRate(0);
     setShowCheckout(false);
@@ -507,7 +604,7 @@ ${orderData.items.map(i =>
 ------------------------
 Subtotal: ₹${orderData.total}
 Discount: ₹${orderData.discount}
-${orderData.customerGst ? `Customer GST: ${orderData.customerGst}\nCGST (${orderData.cgstRate}%): ₹${orderData.cgstAmount}\nSGST (${orderData.sgstRate}%): ₹${orderData.sgstAmount}\n` : ""}
+${orderData.type === "gst" ? `${orderData.customerGst ? `Customer GSTIN: ${orderData.customerGst}\n` : ""}${orderData.taxMode === "igst" ? `IGST (${orderData.igstRate}%): ₹${orderData.igstAmount}\n` : `CGST (${orderData.cgstRate}%): ₹${orderData.cgstAmount}\nSGST (${orderData.sgstRate}%): ₹${orderData.sgstAmount}\n`}` : ""}
 ${orderData.customerName ? `Customer: ${orderData.customerName}\n` : ""}${orderData.customerPhone ? `Phone: ${orderData.customerPhone}\n` : ""}${orderData.customerAddress ? `Address: ${orderData.customerAddress}\n` : ""}${orderData.customerCity ? `City: ${orderData.customerCity}\n` : ""}${orderData.customerState ? `State: ${orderData.customerState}\n` : ""}${orderData.customerPincode ? `Pincode: ${orderData.customerPincode}\n` : ""}${orderData.customerImei ? `IMEI: ${orderData.customerImei}\n` : ""}
 TOTAL: ₹${orderData.finalTotal}
 
@@ -560,8 +657,18 @@ await fetch("http://localhost:5000/print", {
       return;
     }
 
-    if (normalizedCustomerGst && effectiveGstRate <= 0) {
+    if (isGstInvoice && effectiveGstRate <= 0) {
       alert("Please select the GST percentage");
+      return;
+    }
+
+    if (isGstInvoice && !merchantGst) {
+      alert("Add the shop GSTIN in merchant details before creating a GST invoice");
+      return;
+    }
+
+    if (isGstInvoice && !merchantState && !merchantStateCode) {
+      alert("Add the shop state or GST state code in merchant details before creating a GST invoice");
       return;
     }
 
@@ -951,12 +1058,33 @@ const handleBarcodeScan = (code) => {
 
             <h2 className="text-xl font-bold mb-4">Checkout</h2>
 
+            <div className="mb-4">
+              <label className="block text-sm font-semibold mb-2">Invoice Type</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setInvoiceType("non-gst")}
+                  className={`border rounded-lg px-4 py-3 text-sm font-semibold ${invoiceType === "non-gst" ? "bg-slate-800 text-white border-slate-800" : "bg-white text-slate-700"}`}
+                >
+                  Non-GST Invoice
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInvoiceType("gst")}
+                  className={`border rounded-lg px-4 py-3 text-sm font-semibold ${invoiceType === "gst" ? "bg-slate-800 text-white border-slate-800" : "bg-white text-slate-700"}`}
+                >
+                  GST Tax Invoice
+                </button>
+              </div>
+            </div>
+
             <div className="mb-4 border-b pb-3 space-y-2">
               <h3 className="font-semibold text-sm">Items</h3>
               {cart.map((item) => (
                 <div key={`${item.id}-${item.variantId}-checkout`} className="flex justify-between gap-3 text-sm">
                   <span>
                     {item.name}
+                    {item.brand ? ` · ${item.brand}` : ""}
                     {item.model ? ` · ${item.model}` : ""}
                     {item.variant ? ` · ${item.variant}` : ""}
                     {item.imei ? ` · IMEI ${item.imei}` : ""}
@@ -987,31 +1115,43 @@ const handleBarcodeScan = (code) => {
                 className="w-full border rounded-lg p-2"
               />
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  placeholder="GST Number (if applicable)"
-                  value={customerGst}
-                  onChange={(e) => setCustomerGst(e.target.value.toUpperCase())}
-                  className="w-full border rounded-lg p-2"
-                />
-                <select
-                  value={gstRate}
-                  onChange={(e) => setGstRate(Number(e.target.value))}
-                  disabled={!normalizedCustomerGst}
-                  className="w-full border rounded-lg p-2 bg-white disabled:bg-gray-100 disabled:text-gray-400"
-                  aria-label="GST percentage"
-                >
-                  <option value={0}>Select GST %</option>
-                  <option value={2}>GST 2%</option>
-                  <option value={4}>GST 4%</option>
-                  <option value={5}>GST 5%</option>
-                  <option value={9}>GST 9%</option>
-                  <option value={12}>GST 12%</option>
-                  <option value={18}>GST 18%</option>
-                  <option value={28}>GST 28%</option>
-                </select>
-              </div>
+              {isGstInvoice && (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:col-span-2">
+                    <input
+                      type="text"
+                      placeholder="Customer GSTIN (optional for B2C)"
+                      value={customerGst}
+                      onChange={(e) => setCustomerGst(e.target.value.toUpperCase())}
+                      className="w-full border rounded-lg p-2"
+                    />
+                    <select
+                      value={gstRate}
+                      onChange={(e) => setGstRate(Number(e.target.value))}
+                      className="w-full border rounded-lg p-2 bg-white"
+                      aria-label="GST percentage"
+                    >
+                      <option value={0}>Select GST %</option>
+                      <option value={2}>GST 2%</option>
+                      <option value={4}>GST 4%</option>
+                      <option value={5}>GST 5%</option>
+                      <option value={9}>GST 9%</option>
+                      <option value={12}>GST 12%</option>
+                      <option value={18}>GST 18%</option>
+                      <option value={28}>GST 28%</option>
+                    </select>
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={2}
+                    placeholder="Customer State Code (optional if GSTIN entered)"
+                    value={customerStateCode}
+                    onChange={(e) => setCustomerStateCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 2))}
+                    className="w-full border rounded-lg p-2 sm:col-span-2"
+                  />
+                </>
+              )}
 
               {showImeiField && (
                 <input
@@ -1117,26 +1257,31 @@ const handleBarcodeScan = (code) => {
                 </div>
               )}
 
-              {hasCustomerGst && (
+              {isGstInvoice && (
                 <>
                   <div className="flex justify-between">
                     <span>Taxable Amount</span>
                     <span>₹{taxableAmount}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span>CGST ({cgstRate}%)</span>
-                    <span>₹{cgstAmount}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>SGST ({sgstRate}%)</span>
-                    <span>₹{sgstAmount}</span>
-                  </div>
+                  {isInterState ? (
+                    <div className="flex justify-between">
+                      <span>IGST ({igstRate}%)</span>
+                      <span>₹{igstAmount}</span>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex justify-between"><span>CGST ({cgstRate}%)</span><span>₹{cgstAmount}</span></div>
+                      <div className="flex justify-between"><span>SGST ({sgstRate}%)</span><span>₹{sgstAmount}</span></div>
+                    </>
+                  )}
+                  <div className="flex justify-between"><span>Total Tax</span><span>₹{gstAmount}</span></div>
+                  <div className="flex justify-between"><span>Round Off</span><span>₹{roundOff.toFixed(2)}</span></div>
                 </>
               )}
 
               <div className="flex justify-between font-bold text-lg">
                 <span>Total</span>
-                <span>₹{finalTotal}</span>
+                <span>₹{roundedTotal.toFixed(2)}</span>
               </div>
 
             </div>
@@ -1153,13 +1298,15 @@ const handleBarcodeScan = (code) => {
                 Cash
               </button>
 
-              <button
-                onClick={() => setPaymentMethod("online")}
-                className={`px-4 py-2 border rounded ${paymentMethod === "online" ? "bg-blue-600 text-white" : ""
-                  }`}
-              >
-                Online
-              </button>
+              {[["upi", "UPI"], ["card", "Card"]].map(([value, label]) => (
+                <button
+                  key={value}
+                  onClick={() => setPaymentMethod(value)}
+                  className={`px-4 py-2 border rounded ${paymentMethod === value ? "bg-blue-600 text-white" : ""}`}
+                >
+                  {label}
+                </button>
+              ))}
 
             </div>
 
@@ -1187,119 +1334,7 @@ const handleBarcodeScan = (code) => {
 
         </div>
       )}
-      {/* PRINT BILL */}
-
-      <div id="print-bill" className="hidden print:block p-4 text-sm">
-
-        <div className="text-center mb-2">
-
-          {logo && (
-            <img
-              src={logo}
-              alt="Merchant Logo"
-              className="mx-auto h-14 object-contain mb-1"
-            />
-          )}
-
-          <h2 className="font-bold text-lg">
-            {merchantName || "RM Tech Store"}
-          </h2>
-
-          <p>POS Receipt</p>
-
-        </div>
-
-        <hr className="my-2" />
-
-        {lastOrder?.items?.map((item, index) => (
-
-          <div key={index} className="flex justify-between mb-1">
-
-            <div>
-              <div>{item.item_name}</div>
-
-              {item.model && (
-                <div className="text-xs text-gray-500">Model: {item.model}</div>
-              )}
-
-              {item.variant_name && (
-                <div className="text-xs text-gray-500">
-                  {item.variant_name}
-                </div>
-              )}
-
-            </div>
-
-            <div>
-              {item.quantity} × ₹{item.price}
-            </div>
-
-          </div>
-
-        ))}
-
-        <hr className="my-2" />
-
-        <div className="flex justify-between">
-          <span>Subtotal</span>
-          <span>₹{lastOrder?.total}</span>
-        </div>
-
-        {lastOrder?.discount > 0 && (
-          <div className="flex justify-between">
-            <span>Discount</span>
-            <span>-₹{lastOrder?.discount}</span>
-          </div>
-        )}
-
-        {(lastOrder?.customerName || lastOrder?.customerPhone || lastOrder?.customerGst || lastOrder?.customerImei) && (
-          <div className="my-2">
-            {lastOrder?.merchantGst && <div>Merchant GST: {lastOrder.merchantGst}</div>}
-            {lastOrder?.merchantAddress && <div>Merchant Address: {lastOrder.merchantAddress}</div>}
-            {lastOrder?.customerName && <div>Customer: {lastOrder.customerName}</div>}
-            {lastOrder?.customerPhone && <div>Phone: {lastOrder.customerPhone}</div>}
-            {lastOrder?.customerGst && <div>GST: {lastOrder.customerGst}</div>}
-            {lastOrder?.customerAddress && <div>Address: {lastOrder.customerAddress}</div>}
-            {lastOrder?.customerCity && <div>City: {lastOrder.customerCity}</div>}
-            {lastOrder?.customerState && <div>State: {lastOrder.customerState}</div>}
-            {lastOrder?.customerPincode && <div>Pincode: {lastOrder.customerPincode}</div>}
-            {lastOrder?.customerImei && <div>IMEI: {lastOrder.customerImei}</div>}
-          </div>
-        )}
-
-        {lastOrder?.customerGst && (
-          <>
-            <div className="flex justify-between">
-              <span>Taxable Amount</span>
-              <span>₹{lastOrder.taxableAmount}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>CGST ({lastOrder.cgstRate ?? 0}%)</span>
-              <span>₹{lastOrder.cgstAmount}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>SGST ({lastOrder.sgstRate ?? 0}%)</span>
-              <span>₹{lastOrder.sgstAmount}</span>
-            </div>
-          </>
-        )}
-
-        <div className="flex justify-between font-bold mt-2">
-          <span>Total</span>
-          <span>₹{lastOrder?.finalTotal}</span>
-        </div>
-
-        <hr className="my-2" />
-
-        <div className="text-center">
-          Payment : {lastOrder?.paymentMethod}
-        </div>
-
-        <div className="text-center mt-2">
-          Thank You Visit Again
-        </div>
-
-      </div>
+      <POSInvoice invoice={lastOrder} onClose={() => setLastOrder(null)} />
     </div>
   );
 }
