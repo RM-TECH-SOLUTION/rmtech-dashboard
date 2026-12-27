@@ -268,7 +268,11 @@ const addToCart = (product, variantFromScan = null) => {
   const isGstInvoice = invoiceType === "gst";
   const effectiveGstRate = isGstInvoice ? Number(gstRate) : 0;
   const merchantStateCode = String(
-    merchantData?.state_code || merchantData?.stateCode || ""
+    merchantData?.state_code ||
+    merchantData?.stateCode ||
+    merchantData?.gst_state_code ||
+    merchantData?.gstStateCode ||
+    (/^\d{2}/.test(merchantGst) ? merchantGst.slice(0, 2) : "")
   ).trim();
   const resolvedCustomerStateCode = String(
     customerStateCode || (normalizedCustomerGst.length >= 2 ? normalizedCustomerGst.slice(0, 2) : "")
@@ -303,7 +307,15 @@ const addToCart = (product, variantFromScan = null) => {
     merchantData?.city || merchantData?.merchantCity || ""
   ).trim();
   const merchantState = String(
-    merchantData?.state || merchantData?.business_state || merchantData?.merchantState || ""
+    merchantData?.state ||
+    merchantData?.business_state ||
+    merchantData?.businessState ||
+    merchantData?.merchantState ||
+    merchantData?.state_name ||
+    merchantData?.stateName ||
+    merchantData?.gst_state ||
+    merchantData?.gstState ||
+    ""
   ).trim();
   const merchantPincode = String(
     merchantData?.pincode || merchantData?.pin_code || merchantData?.postalCode || ""
