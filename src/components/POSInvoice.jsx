@@ -95,19 +95,20 @@ export default function POSInvoice({ invoice, onClose }) {
     y += 8;
 
     doc.setFillColor(245, 247, 249);
-    doc.rect(left, y, right - left, 24, "F");
+    doc.rect(left, y, right - left, invoice.customer.imei ? 30 : 24, "F");
     doc.setFont("helvetica", "bold");
     doc.text("BILL TO", left + 3, y + 5);
     doc.setFont("helvetica", "normal");
     doc.text(`Customer: ${invoice.customer.name || "Walk-in Customer"}`, left + 3, y + 11);
     doc.text(`Mobile: ${invoice.customer.phone || "-"}`, left + 3, y + 17);
-    doc.text(doc.splitTextToSize(`Address: ${invoice.customer.address || "-"}`, 112), left + 3, y + 22);
+    if (invoice.customer.imei) doc.text(`IMEI: ${invoice.customer.imei}`, left + 3, y + 22);
+    doc.text(doc.splitTextToSize(`Address: ${invoice.customer.address || "-"}`, 112), left + 3, y + (invoice.customer.imei ? 27 : 22));
     if (gstInvoice) {
       doc.text(`Customer GSTIN: ${invoice.customer.gstin || "B2C"}`, 125, y + 11);
       doc.text(`Place of Supply: ${invoice.supply.state || "-"}`, 125, y + 17);
       doc.text(`State Code: ${invoice.supply.stateCode || "-"}`, 125, y + 22);
     }
-    y += 31;
+    y += invoice.customer.imei ? 37 : 31;
 
     const columns = gstInvoice
       ? [left, 72, 86, 98, 112, 126, 140, 154, 168, right]
@@ -228,6 +229,7 @@ export default function POSInvoice({ invoice, onClose }) {
           <div className="invoice-customer-grid">
             <div><span>Customer</span><strong>{invoice.customer.name || "Walk-in Customer"}</strong></div>
             <div><span>Mobile</span><strong>{invoice.customer.phone || "-"}</strong></div>
+            {invoice.customer.imei && <div><span>IMEI Number</span><strong>{invoice.customer.imei}</strong></div>}
             <div className="customer-address"><span>Address</span><strong>{invoice.customer.address || "-"}</strong></div>
             {gstInvoice && <div><span>Customer GSTIN</span><strong>{invoice.customer.gstin || "B2C Customer"}</strong></div>}
           </div>

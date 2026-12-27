@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { Search, ChevronLeft, ChevronRight, Download, Upload, MessageCircle } from "lucide-react";
 import { jsPDF } from "jspdf";
 import POSInvoice from "../components/POSInvoice";
+import { useDispatch, useSelector } from "react-redux";
+import { fetchCMSData } from "../redux/actions/cmsActions";
 
 /* ================= ORDER STATUS CONFIG ================= */
 
@@ -61,9 +63,22 @@ const OrdersList = () => {
   const [invoicePreview, setInvoicePreview] = useState(null);
 
   const token = localStorage.getItem("token");
+  const dispatch = useDispatch();
+  const cmsData = useSelector((state) => state.cms.data || []);
   const user = JSON.parse(localStorage.getItem("user") || "{}");
   const merchantData = user.merchantData;
   const merchantName = merchantData?.name || merchantData?.merchantName || "ZZZ Mobile";
+  const billLogoConfig = cmsData.find((item) => item.modelSlug === "billLogo");
+  const merchantLogo =
+    merchantData?.store_logo ||
+    merchantData?.storeLogo ||
+    merchantData?.type_logo ||
+    merchantData?.typeLogo ||
+    merchantData?.logo_url ||
+    merchantData?.logoUrl ||
+    merchantData?.logo ||
+    billLogoConfig?.cms?.logo?.fieldValue ||
+    "";
 
   console.log(user, "user");
   console.log(merchantData, "merchantData");
@@ -73,7 +88,8 @@ const OrdersList = () => {
 
   useEffect(() => {
     fetchOrders();
-  }, []);
+    dispatch(fetchCMSData(token));
+  }, [dispatch, token]);
 
   const fetchOrders = async () => {
     try {
@@ -92,9 +108,9 @@ const OrdersList = () => {
 
             return {
             id: String(item.order_id || item.id || ""),
-            customer: item.customer_name || item.customerName || item.user_id || "N/A",
-            customer_name: item.customer_name || item.customerName || "",
-            customerName: item.customer_name || item.customerName || "",
+            customer: item.customer_name || item.customerName || parsedAddress?.customer_name || item.user_id || "N/A",
+            customer_name: item.customer_name || item.customerName || parsedAddress?.customer_name || "",
+            customerName: item.customer_name || item.customerName || parsedAddress?.customer_name || "",
             phone: item.phone || "-",
             date: item.created_at
               ? item.created_at.split(" ")[0]
@@ -134,7 +150,7 @@ const OrdersList = () => {
             place_of_supply: item.place_of_supply || item.placeOfSupply || parsedAddress?.state || "",
             customer_state_code: item.customer_state_code || item.customerStateCode || parsedAddress?.state_code || "",
             merchant_state_code: item.merchant_state_code || item.merchantStateCode || parsedAddress?.merchant_address?.state_code || "",
-            imei: item.imei || item.customerImei || "",
+            imei: item.imei || item.customer_imei || item.customerImei || parsedAddress?.imei || parsedAddress?.customerImei || "",
             order_status: item.order_status ?? "pending",
             payment_status: item.payment_status ?? "pending",
             payment_id: item.payment_id,
@@ -469,7 +485,7 @@ const OrdersList = () => {
       date: order.createdAt || order.date,
       shop: {
         name: merchantName,
-        logo: merchantData?.store_logo || merchantData?.storeLogo || merchantData?.type_logo || merchantData?.typeLogo || "",
+        logo: merchantLogo,
         address: [
           typeof merchantAddress === "string" ? merchantAddress : merchantAddress.address || order.merchant_address,
           order.merchant_city || merchantAddress.city,
@@ -483,10 +499,11 @@ const OrdersList = () => {
         stateCode: order.merchant_state_code || order.merchantStateCode || merchantData?.state_code || merchantData?.stateCode || "",
       },
       customer: {
-        name: order.customer_name || order.customerName || order.customer,
+        name: order.customer_name || order.customerName || address.customer_name || order.customer,
         phone: order.phone,
         address: customerAddress,
         gstin: order.customer_gst,
+        imei: order.imei || address.imei || address.customerImei || "",
       },
       supply: {
         state: order.place_of_supply || order.placeOfSupply || order.customer_state || address.state || "",
