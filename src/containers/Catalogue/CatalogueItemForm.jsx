@@ -25,6 +25,23 @@ const TABS = [
   "Advanced",
 ];
 
+const normalizeVariant = (variant, merchantId) => ({
+  id: variant.id,
+  variantName: variant.variant_name ?? variant.variantName ?? "",
+  description: variant.description ?? variant.variant_description ?? "",
+  quantityValue: variant.quantity_value ?? variant.quantityValue ?? "",
+  quantityUnit: variant.quantity_unit ?? variant.quantityUnit ?? "g",
+  price: variant.price ?? "",
+  comparePrice: variant.compare_price ?? variant.comparePrice ?? "",
+  costPrice: variant.cost_price ?? variant.costPrice ?? "",
+  marginPrice: variant.margin_price ?? variant.marginPrice ?? variant.profit_margin ?? "",
+  stock: variant.stock ?? "",
+  sku: variant.sku ?? "",
+  barcode: variant.barcode ?? "",
+  status: variant.status ?? "active",
+  merchantId,
+});
+
 const CatalogueItemForm = () => {
   const { modelId, itemId } = useParams();
   const navigate = useNavigate();
@@ -82,6 +99,7 @@ const CatalogueItemForm = () => {
   const [variants, setVariants] = useState([
     {
       variantName: "",
+      description: "",
       marginPrice: "",
       quantityValue: "",
       quantityUnit: "g",
@@ -118,7 +136,9 @@ const CatalogueItemForm = () => {
           seoDescription: existing.seo_description ?? "",
           imei: existing.imei ?? existing.imei_number ?? existing.IMEI ?? "",
         }));
-        setVariants(existing.variants || variants);
+        if (Array.isArray(existing.variants)) {
+          setVariants(existing.variants.map((variant) => normalizeVariant(variant, token)));
+        }
       }
     }
   }, [items, itemId]);
@@ -144,6 +164,7 @@ const CatalogueItemForm = () => {
       ...p,
       {
         variantName: "",
+        description: "",
         marginPrice: "",
         quantityValue: "",
         quantityUnit: "g",
@@ -168,28 +189,8 @@ const CatalogueItemForm = () => {
   };
 
   useEffect(() => {
-    if (Array.isArray(getItemsVariantsResponse)) {
-      setVariants(
-        getItemsVariantsResponse.map((v) => ({
-          id: v.id,
-
-          variantName: v.variant_name ?? v.variantName ?? "",
-          quantityValue: v.quantity_value ?? v.quantityValue ?? "",
-          quantityUnit: v.quantity_unit ?? v.quantityUnit ?? "g",
-
-          price: v.price ?? "",
-          comparePrice: v.compare_price ?? v.comparePrice ?? "",
-          costPrice: v.cost_price ?? "",
-          marginPrice: v.margin_price ?? v.marginPrice ?? v.profit_margin ?? "",
-
-          stock: v.stock ?? "",
-          sku: v.sku ?? "",
-          barcode: v.barcode ?? "",
-          status: v.status ?? "active",
-
-          merchantId: token,
-        }))
-      );
+    if (Array.isArray(getItemsVariantsResponse) && getItemsVariantsResponse.length > 0) {
+      setVariants(getItemsVariantsResponse.map((variant) => normalizeVariant(variant, token)));
     }
   }, [getItemsVariantsResponse, token]);
 
@@ -226,6 +227,7 @@ const CatalogueItemForm = () => {
       for (const v of variants) {
         const isEmpty =
           !v.variantName &&
+          !v.description &&
           !v.quantityValue &&
           !v.price &&
           !v.sku &&
@@ -240,6 +242,7 @@ const CatalogueItemForm = () => {
               itemId: currentItemId,
               merchantId: Number(form.merchantId),
               variantName: v.variantName,
+              description: v.description,
               quantityValue: v.quantityValue,
               quantityUnit: v.quantityUnit,
               price: v.price,
@@ -629,6 +632,12 @@ try {
                   label="Variant Name"
                   value={v.variantName}
                   onChange={(val) => updateVariant(i, "variantName", val)}
+                />
+
+                <Textarea
+                  label="Variant Description"
+                  value={v.description || ""}
+                  onChange={(val) => updateVariant(i, "description", val)}
                 />
 
                 {/* MAIN GRID */}
